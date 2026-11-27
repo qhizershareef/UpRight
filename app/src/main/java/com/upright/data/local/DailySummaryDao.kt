@@ -24,6 +24,9 @@ interface DailySummaryDao {
     @Query("SELECT * FROM daily_summaries ORDER BY dayKey DESC LIMIT :limit")
     fun observeRecentDays(limit: Int = 14): Flow<List<DailySummaryEntity>>
 
+    @Query("SELECT * FROM daily_summaries ORDER BY dayKey ASC")
+    suspend fun getAllSummaries(): List<DailySummaryEntity>
+
     @Transaction
     suspend fun recordSample(
         dayKey: Int,

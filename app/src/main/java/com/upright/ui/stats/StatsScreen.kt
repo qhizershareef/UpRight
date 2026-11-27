@@ -36,6 +36,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -68,6 +69,9 @@ fun StatsScreen(
     onSelectDay: (Int) -> Unit,
     onSelectFilter: (EventFilterType) -> Unit,
     onToggleShowAllDays: (Boolean) -> Unit,
+    onExportCsv: () -> Unit = {},
+    onExportJson: () -> Unit = {},
+    exportStatusMessage: String? = null,
     modifier: Modifier = Modifier
 ) {
     var expandedEventId by remember { mutableStateOf<Long?>(null) }
@@ -186,6 +190,50 @@ fun StatsScreen(
                         expandedEventId = if (isExpanded) null else event.id
                     }
                 )
+            }
+        }
+
+        item {
+            MinimalCard {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    SectionOverline(text = "Offline Data Backup")
+                    Text(
+                        text = "Export your posture metrics and history locally via Android's file picker—zero cloud or internet permission.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onExportCsv,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text("Export CSV")
+                        }
+                        OutlinedButton(
+                            onClick = onExportJson,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text("Export JSON")
+                        }
+                    }
+                    if (!exportStatusMessage.isNullOrBlank()) {
+                        Text(
+                            text = exportStatusMessage,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
             }
         }
 

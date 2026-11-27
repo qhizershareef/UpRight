@@ -22,6 +22,9 @@ interface PostureEventDao {
     @Query("SELECT * FROM posture_events ORDER BY timestampMillis DESC LIMIT :limit")
     fun observeRecentEvents(limit: Int = 50): Flow<List<PostureEventEntity>>
 
+    @Query("SELECT * FROM posture_events ORDER BY timestampMillis DESC LIMIT :limit")
+    suspend fun getRecentEventsSnapshot(limit: Int = 2000): List<PostureEventEntity>
+
     @Query("DELETE FROM posture_events WHERE timestampMillis < :olderThanMillis")
     suspend fun deleteOlderThan(olderThanMillis: Long)
 }

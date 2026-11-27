@@ -20,4 +20,5 @@
     <string name="nudge_walk_break">Time to get up and walk for a couple of minutes</string>
     <string name="notification_walk_title">Time to Get Up &amp; Walk</string>
     <string name="notification_walk_text">You have been stationary for a while. Take a quick walk break.</string>
+    <string name="widget_description">Shows today\'s UpRight Score, steps, and posture status</string>
 </resources>

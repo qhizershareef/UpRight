@@ -28,6 +28,8 @@ class PostureSamplingController(
     private val mobilityConfigProvider: () -> MobilityConfig = { MobilityConfig() },
     private val wellnessConfigProvider: () -> WellnessConfig = { WellnessConfig() },
     private val isAutoPauseWindowActive: () -> Boolean = { false },
+    private val isCallActiveProvider: () -> Boolean = { false },
+    private val pauseDuringCallsProvider: () -> Boolean = { true },
     private val isDeviceUnlockedProvider: () -> Boolean = { true },
     private val currentHourOfDayProvider: () -> Int = { 12 },
     private val timeProvider: () -> Long = { System.currentTimeMillis() },
@@ -118,6 +120,17 @@ class PostureSamplingController(
                 config = wellnessConfig
             )
             onStateChanged(EvaluatorState.MANUAL_PAUSED, true)
+            return false
+        }
+
+        if (pauseDuringCallsProvider() && isCallActiveProvider()) {
+            wellnessTracker.evaluate(
+                ambientLux = null,
+                isTiltedDownward = false,
+                isContextExcludedOrPaused = true,
+                config = wellnessConfig
+            )
+            onStateChanged(EvaluatorState.IDLE_PAUSED, false)
             return false
         }
 

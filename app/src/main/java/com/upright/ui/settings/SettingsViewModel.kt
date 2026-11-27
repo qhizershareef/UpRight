@@ -111,6 +111,12 @@ class SettingsViewModel(
         }
     }
 
+    fun updatePauseDuringCalls(enabled: Boolean) {
+        viewModelScope.launch(dispatchers.io) {
+            preferencesRepository.setPauseDuringCalls(enabled)
+        }
+    }
+
     fun updateHapticsEnabled(enabled: Boolean) {
         viewModelScope.launch(dispatchers.io) {
             preferencesRepository.setHapticsEnabled(enabled)

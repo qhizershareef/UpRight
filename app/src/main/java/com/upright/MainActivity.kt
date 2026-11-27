@@ -58,6 +58,7 @@ import com.upright.service.OverlayToastManager
 import com.upright.service.PostureMonitorService
 import com.upright.ui.calibration.CalibrationScreen
 import com.upright.ui.calibration.CalibrationViewModel
+import com.upright.ui.common.TimeFormatters
 import com.upright.ui.dashboard.DashboardScreen
 import com.upright.ui.dashboard.DashboardViewModel
 import com.upright.ui.onboarding.OnboardingScreen
@@ -66,8 +67,10 @@ import com.upright.ui.settings.SettingsViewModel
 import com.upright.ui.stats.StatsScreen
 import com.upright.ui.stats.StatsViewModel
 import com.upright.ui.theme.UpRightTheme
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class AppDestination(
     val label: String,
@@ -118,6 +121,23 @@ class MainActivity : ComponentActivity() {
     private lateinit var previewOverlayManager: OverlayToastManager
     private var currentTab: AppDestination = AppDestination.DASHBOARD
     private var startMonitoringAfterNotificationGrant = false
+    private val exportStatusFlow = MutableStateFlow<String?>(null)
+
+    private val exportCsvLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        if (uri != null) {
+            writeExportToUri(uri, label = "CSV") { statsViewModel.buildCsvExport() }
+        }
+    }
+
+    private val exportJsonLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            writeExportToUri(uri, label = "JSON") { statsViewModel.buildJsonExport() }
+        }
+    }
 
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -175,6 +195,7 @@ class MainActivity : ComponentActivity() {
             val calibrationState by calibrationViewModel.uiState.collectAsStateWithLifecycle()
             val statsState by statsViewModel.uiState.collectAsStateWithLifecycle()
             val settingsState by settingsViewModel.preferences.collectAsStateWithLifecycle()
+            val exportStatusMessage by exportStatusFlow.collectAsStateWithLifecycle()
             val coroutineScope = rememberCoroutineScope()
 
             LaunchedEffect(currentDestination, settingsState.hasCompletedOnboarding) {
@@ -345,6 +366,17 @@ class MainActivity : ComponentActivity() {
                                 onSelectDay = statsViewModel::selectDay,
                                 onSelectFilter = statsViewModel::selectFilter,
                                 onToggleShowAllDays = statsViewModel::toggleShowAllDays,
+                                onExportCsv = {
+                                    exportCsvLauncher.launch(
+                                        "upright-summary-${TimeFormatters.dayKeyFor()}.csv"
+                                    )
+                                },
+                                onExportJson = {
+                                    exportJsonLauncher.launch(
+                                        "upright-backup-${TimeFormatters.dayKeyFor()}.json"
+                                    )
+                                },
+                                exportStatusMessage = exportStatusMessage,
                                 modifier = Modifier.padding(innerPadding)
                             )
 
@@ -366,6 +398,7 @@ class MainActivity : ComponentActivity() {
                                 onUpdateWalkDismissHoldSeconds = settingsViewModel::updateWalkDismissHoldSeconds,
                                 onUpdateEyeStrainRemindersEnabled = settingsViewModel::updateEyeStrainRemindersEnabled,
                                 onUpdateLowLightAlertEnabled = settingsViewModel::updateLowLightAlertEnabled,
+                                onUpdatePauseDuringCalls = settingsViewModel::updatePauseDuringCalls,
                                 onUpdateHapticsEnabled = settingsViewModel::updateHapticsEnabled,
                                 onUpdateNudgeDeliveryMode = settingsViewModel::updateNudgeDeliveryMode,
                                 onUpdateAutoPauseSchedule = settingsViewModel::updateAutoPauseSchedule,
@@ -488,5 +521,26 @@ class MainActivity : ComponentActivity() {
             Uri.parse("package:$packageName")
         )
         overlaySettingsLauncher.launch(intent)
+    }
+
+    private fun writeExportToUri(
+        uri: Uri,
+        label: String,
+        contentProducer: suspend () -> String
+    ) {
+        lifecycleScope.launch(appContainer.dispatchers.io) {
+            val message = runCatching {
+                val payload = contentProducer()
+                contentResolver.openOutputStream(uri)?.use { stream ->
+                    stream.write(payload.toByteArray(Charsets.UTF_8))
+                } ?: error("Unable to open destination file")
+                "Saved local $label backup cleanly"
+            }.getOrElse { err ->
+                "Export failed: ${err.localizedMessage ?: "unknown error"}"
+            }
+            withContext(appContainer.dispatchers.main) {
+                exportStatusFlow.value = message
+            }
+        }
     }
 }

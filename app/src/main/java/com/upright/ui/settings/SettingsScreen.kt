@@ -82,6 +82,7 @@ fun SettingsScreen(
     onUpdateWalkDismissHoldSeconds: (Int) -> Unit,
     onUpdateEyeStrainRemindersEnabled: (Boolean) -> Unit,
     onUpdateLowLightAlertEnabled: (Boolean) -> Unit,
+    onUpdatePauseDuringCalls: (Boolean) -> Unit,
     onUpdateHapticsEnabled: (Boolean) -> Unit,
     onUpdateNudgeDeliveryMode: (NudgeDeliveryMode) -> Unit,
     onUpdateAutoPauseSchedule: (Int?, Int?) -> Unit,
@@ -222,13 +223,38 @@ fun SettingsScreen(
             }
         }
 
-        // 3b. Eye & Light Micro-Habits
+        // 3b. Smart Context & Micro-Habits
         MinimalCard {
             Column(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                SectionOverline(text = "Eye & Light Micro-Habits")
+                SectionOverline(text = "Smart Context & Micro-Habits")
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Pause During Calls",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "Suppress posture nudges and break locks on active calls",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = preferences.pauseDuringCalls,
+                        onCheckedChange = onUpdatePauseDuringCalls
+                    )
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),

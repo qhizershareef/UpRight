@@ -366,4 +366,37 @@ class PostureSamplingControllerTest {
         assertTrue(controller.stepOnce())
         assertTrue(mobilityEvents.last().shouldStartWalkBreak)
     }
+
+    @Test
+    fun `active call pauses sampling when pauseDuringCalls is enabled`() = runTest {
+        var now = 1_000L
+        var onCall = true
+        var pauseCalls = true
+        val sampler = FakeSensorSampler(gravitySample(4.9f, 8.5f))
+        val states = mutableListOf<EvaluatorState>()
+
+        val controller = PostureSamplingController(
+            evaluator = PostureEvaluator(timeProvider = { now }),
+            sensorSampler = sampler,
+            isCallActiveProvider = { onCall },
+            pauseDuringCallsProvider = { pauseCalls },
+            timeProvider = { now },
+            onSampleEvaluated = { _, _, _, _ -> },
+            onStateChanged = { s, _ -> states += s },
+            onAlertTriggered = { _, _ -> }
+        )
+
+        assertFalse(controller.stepOnce())
+        assertEquals(0, sampler.callCount)
+        assertEquals(EvaluatorState.IDLE_PAUSED, states.last())
+
+        pauseCalls = false
+        assertTrue(controller.stepOnce())
+        assertEquals(1, sampler.callCount)
+
+        pauseCalls = true
+        onCall = false
+        assertTrue(controller.stepOnce())
+        assertEquals(2, sampler.callCount)
+    }
 }

@@ -55,6 +55,7 @@ data class UserPreferences(
     val walkDismissHoldSeconds: Int = 5,
     val eyeStrainRemindersEnabled: Boolean = true,
     val lowLightAlertEnabled: Boolean = true,
+    val pauseDuringCalls: Boolean = true,
     val hapticsEnabled: Boolean = true,
     val nudgeDeliveryMode: NudgeDeliveryMode = NudgeDeliveryMode.AUTO_OVERLAY,
     val autoPauseStartMinute: Int? = null,
@@ -135,6 +136,7 @@ class UserPreferencesRepository(
                 .coerceIn(0, 30),
             eyeStrainRemindersEnabled = prefs[Keys.EYE_STRAIN_REMINDERS_ENABLED] ?: true,
             lowLightAlertEnabled = prefs[Keys.LOW_LIGHT_ALERT_ENABLED] ?: true,
+            pauseDuringCalls = prefs[Keys.PAUSE_DURING_CALLS] ?: true,
             hapticsEnabled = prefs[Keys.HAPTICS_ENABLED] ?: true,
             nudgeDeliveryMode = deliveryMode,
             autoPauseStartMinute = prefs[Keys.AUTO_PAUSE_START_MINUTE],
@@ -220,6 +222,10 @@ class UserPreferencesRepository(
         dataStore.edit { it[Keys.LOW_LIGHT_ALERT_ENABLED] = enabled }
     }
 
+    suspend fun setPauseDuringCalls(enabled: Boolean) {
+        dataStore.edit { it[Keys.PAUSE_DURING_CALLS] = enabled }
+    }
+
     suspend fun setHapticsEnabled(enabled: Boolean) {
         dataStore.edit { it[Keys.HAPTICS_ENABLED] = enabled }
     }
@@ -272,6 +278,7 @@ class UserPreferencesRepository(
         val WALK_DISMISS_HOLD_SECONDS = intPreferencesKey("walk_dismiss_hold_seconds")
         val EYE_STRAIN_REMINDERS_ENABLED = booleanPreferencesKey("eye_strain_reminders_enabled")
         val LOW_LIGHT_ALERT_ENABLED = booleanPreferencesKey("low_light_alert_enabled")
+        val PAUSE_DURING_CALLS = booleanPreferencesKey("pause_during_calls")
         val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
         val NUDGE_DELIVERY_MODE = stringPreferencesKey("nudge_delivery_mode")
         val AUTO_PAUSE_START_MINUTE = intPreferencesKey("auto_pause_start_minute")

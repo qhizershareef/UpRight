@@ -8,6 +8,7 @@ import com.upright.data.local.DailySummaryEntity
 import com.upright.data.local.PostureEventDao
 import com.upright.data.local.PostureEventEntity
 import com.upright.domain.DailyStatsSummary
+import com.upright.domain.PostureDataExporter
 import com.upright.domain.PostureEventTypes
 import com.upright.domain.PostureStatsCalculator
 import com.upright.service.MonitorStateHolder
@@ -46,8 +47,8 @@ data class StatsUiState(
 )
 
 class StatsViewModel(
-    postureEventDao: PostureEventDao,
-    dailySummaryDao: DailySummaryDao,
+    private val postureEventDao: PostureEventDao,
+    private val dailySummaryDao: DailySummaryDao,
     private val timeProvider: () -> Long = { System.currentTimeMillis() }
 ) : ViewModel() {
 
@@ -129,6 +130,21 @@ class StatsViewModel(
 
     fun toggleShowAllDays(showAll: Boolean) {
         showAllDaysEvents.value = showAll
+    }
+
+    suspend fun buildCsvExport(): String {
+        val summaries = dailySummaryDao.getAllSummaries().map { it.toDomain() }
+        return PostureDataExporter.formatSummariesCsv(summaries)
+    }
+
+    suspend fun buildJsonExport(): String {
+        val summaries = dailySummaryDao.getAllSummaries().map { it.toDomain() }
+        val events = postureEventDao.getRecentEventsSnapshot(limit = 2000).map { it.toDomain() }
+        return PostureDataExporter.formatBackupJson(
+            summaries = summaries,
+            events = events,
+            exportedAtMillis = timeProvider()
+        )
     }
 
     private fun lastNDaysKeys(n: Int, anchorMillis: Long): List<Int> {

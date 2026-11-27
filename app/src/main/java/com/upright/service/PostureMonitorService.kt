@@ -13,6 +13,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.media.AudioManager
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
@@ -59,6 +60,7 @@ class PostureMonitorService : Service() {
     private var currentPreferences = UserPreferences()
     private var activeStreakStartMillis: Long? = null
     private var lastRecordedStepCounter: Float? = null
+    private var lastWidgetSyncMillis: Long = 0L
     private var samplingJob: Job? = null
     private var unlockWatchJob: Job? = null
     private var walkBreakTickerJob: Job? = null
@@ -131,6 +133,8 @@ class PostureMonitorService : Service() {
                     endMinute = currentPreferences.autoPauseEndMinute
                 )
             },
+            isCallActiveProvider = { isAudioCallActive() },
+            pauseDuringCallsProvider = { currentPreferences.pauseDuringCalls },
             isDeviceUnlockedProvider = { isDeviceUnlocked() },
             currentHourOfDayProvider = {
                 Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
@@ -200,6 +204,10 @@ class PostureMonitorService : Service() {
                     mobility = mobilityEval,
                     timestampMillis = timestamp
                 )
+                if (timestamp - lastWidgetSyncMillis >= 60_000L) {
+                    lastWidgetSyncMillis = timestamp
+                    UpRightWidgetProvider.refreshAll(this@PostureMonitorService)
+                }
             },
             onStateChanged = { state, isAutoPaused ->
                 val now = System.currentTimeMillis()
@@ -348,6 +356,8 @@ class PostureMonitorService : Service() {
         )
 
         MonitorStateHolder.setServiceRunning(true)
+        UpRightTileService.requestSync(this)
+        UpRightWidgetProvider.refreshAll(this)
 
         if (unlocked) {
             resumeIfUnlocked()
@@ -372,6 +382,8 @@ class PostureMonitorService : Service() {
         overlayToastManager.cleanup()
         serviceScope.cancel()
         MonitorStateHolder.setServiceRunning(false)
+        UpRightTileService.requestSync(this)
+        UpRightWidgetProvider.refreshAll(this)
         super.onDestroy()
     }
 
@@ -381,6 +393,11 @@ class PostureMonitorService : Service() {
         mobilityEval: MobilityEvaluation,
         timestamp: Long
     ) {
+        if (currentPreferences.pauseDuringCalls && isAudioCallActive()) {
+            stopWalkBreakTicker()
+            overlayToastManager.dismissWalkBreakOverlay()
+            return
+        }
         val appContainer = (application as UpRightApplication).container
         if (mobilityEval.shouldStartWalkBreak) {
             appContainer.postureEventDao.insert(
@@ -536,6 +553,16 @@ class PostureMonitorService : Service() {
                     return@launch
                 }
             }
+        }
+    }
+
+    private fun isAudioCallActive(): Boolean {
+        val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
+        return when (audioManager.mode) {
+            AudioManager.MODE_IN_CALL,
+            AudioManager.MODE_IN_COMMUNICATION,
+            AudioManager.MODE_RINGTONE -> true
+            else -> false
         }
     }
 
