@@ -48,6 +48,9 @@ cd UpRight
 # Build debug APK
 ./gradlew assembleDebug
 
+# Build signed release APK (copy keystore.properties.example to keystore.properties first)
+./gradlew assembleRelease
+
 # Run lint checks
 ./gradlew lintDebug
 ```

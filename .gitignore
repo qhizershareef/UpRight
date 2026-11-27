@@ -5,6 +5,7 @@
 
 # Local SDK & keystore configuration
 local.properties
+keystore.properties
 *.jks
 *.keystore
 
