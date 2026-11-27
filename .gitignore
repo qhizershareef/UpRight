@@ -1,0 +1,29 @@
+# Gradle & Kotlin caches
+.gradle/
+.kotlin/
+**/build/
+
+# Local SDK & keystore configuration
+local.properties
+*.jks
+*.keystore
+
+# IDE files
+.idea/
+*.iml
+.vscode/
+*.hprof
+.gemini/
+
+# Android Studio / OS artifacts
+captures/
+.externalNativeBuild/
+.cxx/
+.DS_Store
+Thumbs.db
+
+# Local agent instructions, internal planning docs, and raw branding source
+AGENTS.md
+SPEC.md
+docs/
+logo/

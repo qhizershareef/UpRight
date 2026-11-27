@@ -1,0 +1,21 @@
+<resources>
+    <string name="app_name">UpRight</string>
+    <string name="tagline">Passive, privacy-first posture awareness.</string>
+    <string name="notification_channel_monitoring_name">Posture Monitoring</string>
+    <string name="notification_channel_monitoring_desc">Shows when passive posture sampling is active</string>
+    <string name="notification_channel_alerts_name">Posture Nudges</string>
+    <string name="notification_channel_alerts_desc">Subtle reminders and lying-down pause prompts</string>
+    <string name="notification_monitoring_title">UpRight is active</string>
+    <string name="notification_monitoring_text">Checking posture periodically while screen is unlocked</string>
+    <string name="notification_monitoring_paused_text">Paused while screen is locked or sleeping</string>
+    <string name="notification_monitoring_manual_pause_text">Paused for 1 hour (lying down)</string>
+    <string name="notification_monitoring_auto_pause_text">Auto-paused for scheduled quiet hours</string>
+    <string name="notification_action_stop">Stop</string>
+    <string name="nudge_posture_check">Quick posture check — raise your phone slightly</string>
+    <string name="lying_down_prompt_title">Are you lying down?</string>
+    <string name="lying_down_prompt_text">Pause posture nudges for 1 hour so you can relax comfortably.</string>
+    <string name="lying_down_action_pause">Yes, pause for 1 hr</string>
+    <string name="nudge_walk_break">Time to get up and walk for a couple of minutes</string>
+    <string name="notification_walk_title">Time to Get Up &amp; Walk</string>
+    <string name="notification_walk_text">You have been stationary for a while. Take a quick walk break.</string>
+</resources>
