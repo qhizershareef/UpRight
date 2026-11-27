@@ -3,7 +3,6 @@ package com.upright.ui.calibration
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -48,8 +47,8 @@ fun CalibrationScreen(
     onHeadPitchUpdated: (Float?) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val goodColor = if (isSystemInDarkTheme()) UpRightSemanticColors.GoodDark else UpRightSemanticColors.GoodLight
-    val warnColor = if (isSystemInDarkTheme()) UpRightSemanticColors.WarningDark else UpRightSemanticColors.WarningLight
+    val goodColor = UpRightSemanticColors.goodColor()
+    val warnColor = UpRightSemanticColors.warningColor()
     val pitch = uiState.livePitchDegrees ?: 0f
     val isInIdealRange = pitch in 35f..80f
     val gaugeColor = if (isInIdealRange) goodColor else warnColor
@@ -143,8 +142,7 @@ fun CalibrationScreen(
         AnimatedVisibility(visible = uiState.savedConfirmationMessage != null) {
             uiState.savedConfirmationMessage?.let { msg ->
                 MinimalCard(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                    borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
+                    borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
                 ) {
                     Text(
                         text = msg,

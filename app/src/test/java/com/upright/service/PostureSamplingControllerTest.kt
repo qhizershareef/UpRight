@@ -9,6 +9,9 @@ import com.upright.domain.MobilityTracker
 import com.upright.domain.PostureConfig
 import com.upright.domain.PostureEvaluator
 import com.upright.domain.SensorMath
+import com.upright.domain.WellnessConfig
+import com.upright.domain.WellnessEvaluation
+import com.upright.domain.WellnessMicroHabitTracker
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -22,21 +25,30 @@ class PostureSamplingControllerTest {
     ) : PostureSensorSampler {
         var callCount = 0
             private set
+        var lastIncludeAmbientLight: Boolean? = null
+            private set
 
-        override suspend fun sample(): SensorSample? {
+        override suspend fun sample(includeAmbientLight: Boolean): SensorSample? {
             callCount += 1
+            lastIncludeAmbientLight = includeAmbientLight
             return nextSample
         }
     }
 
-    private fun gravitySample(gy: Float, gz: Float, steps: Float? = null): SensorSample {
+    private fun gravitySample(
+        gy: Float,
+        gz: Float,
+        steps: Float? = null,
+        ambientLux: Float? = null
+    ): SensorSample {
         val gravity = GravityVector(0f, gy, gz)
         return SensorSample(
             gravity = gravity,
             pitchDegrees = SensorMath.calculatePitchDegrees(gravity),
             isLandscape = false,
             source = SensorSource.ROTATION_VECTOR,
-            stepCount = steps
+            stepCount = steps,
+            ambientLux = ambientLux
         )
     }
 
@@ -248,5 +260,110 @@ class PostureSamplingControllerTest {
 
         assertTrue(mobilityEvents.last().shouldStartWalkBreak)
         assertTrue(mobilityEvents.last().isWalkBreakActive)
+    }
+
+    @Test
+    fun `controller skips ambient light poll when low-light guard is disabled`() = runTest {
+        val sampler = FakeSensorSampler(gravitySample(3.0f, 9.3f, ambientLux = 2f))
+        val controller = PostureSamplingController(
+            evaluator = PostureEvaluator(timeProvider = { 1_000L }),
+            sensorSampler = sampler,
+            wellnessConfigProvider = { WellnessConfig(lowLightGuardEnabled = false) },
+            onSampleEvaluated = { _, _, _, _ -> },
+            onStateChanged = { _, _ -> },
+            onAlertTriggered = { _, _ -> }
+        )
+
+        assertTrue(controller.stepOnce())
+        assertEquals(false, sampler.lastIncludeAmbientLight)
+    }
+
+    @Test
+    fun `controller triggers low-light wellness event after consecutive dim tilted samples`() = runTest {
+        var now = 1_000L
+        val sampler = FakeSensorSampler(gravitySample(4.9f, 8.5f, ambientLux = 1.5f))
+        val wellnessEvents = mutableListOf<WellnessEvaluation>()
+
+        val controller = PostureSamplingController(
+            evaluator = PostureEvaluator(
+                config = PostureConfig(
+                    neutralPitchThresholdDegrees = 45f,
+                    nudgeTriggerSeconds = 120
+                ),
+                timeProvider = { now }
+            ),
+            sensorSampler = sampler,
+            wellnessTracker = WellnessMicroHabitTracker(timeProvider = { now }),
+            wellnessConfigProvider = {
+                WellnessConfig(
+                    eyeStrainEnabled = false,
+                    lowLightGuardEnabled = true,
+                    lowLightConsecutiveSamples = 3
+                )
+            },
+            timeProvider = { now },
+            onSampleEvaluated = { _, _, _, _ -> },
+            onStateChanged = { _, _ -> },
+            onAlertTriggered = { _, _ -> },
+            onWellnessEvent = { eval, _ -> wellnessEvents += eval }
+        )
+
+        repeat(3) {
+            now += 10_000L
+            assertTrue(controller.stepOnce())
+        }
+
+        assertEquals(true, sampler.lastIncludeAmbientLight)
+        assertFalse(wellnessEvents[0].shouldTriggerLowLightNudge)
+        assertFalse(wellnessEvents[1].shouldTriggerLowLightNudge)
+        assertTrue(wellnessEvents[2].shouldTriggerLowLightNudge)
+    }
+
+    @Test
+    fun `controller suppresses nudges while locked and delays queued walk break past unlock grace`() = runTest {
+        var now = 0L
+        var unlocked = true
+        val mobilityConfig = MobilityConfig(
+            sedentaryLimitMinutes = 60,
+            enforceLockOverlay = true,
+            screenOffResetMinutes = 20,
+            unlockGraceSeconds = 30
+        )
+        val sampler = FakeSensorSampler(gravitySample(8.5f, 4.9f, steps = 500f))
+        val mobilityEvents = mutableListOf<MobilityEvaluation>()
+
+        val controller = PostureSamplingController(
+            evaluator = PostureEvaluator(timeProvider = { now }),
+            sensorSampler = sampler,
+            mobilityTracker = MobilityTracker(timeProvider = { now }),
+            mobilityConfigProvider = { mobilityConfig },
+            isDeviceUnlockedProvider = { unlocked },
+            timeProvider = { now },
+            onSampleEvaluated = { _, _, _, _ -> },
+            onStateChanged = { _, _ -> },
+            onAlertTriggered = { _, _ -> },
+            onMobilityEvent = { eval, _ -> mobilityEvents += eval }
+        )
+
+        assertTrue(controller.stepOnce())
+        now += 50 * 60_000L
+        assertTrue(controller.stepOnce())
+
+        // Lock device for 15 minutes (< 20m reset) — nothing polls or fires while locked
+        unlocked = false
+        controller.onScreenOff()
+        now += 15 * 60_000L
+        assertFalse(controller.stepOnce())
+        assertEquals(2, sampler.callCount)
+
+        // Unlock -> immediate poll is inside 30s grace delay
+        unlocked = true
+        assertTrue(controller.stepOnce())
+        assertFalse(mobilityEvents.last().shouldStartWalkBreak)
+
+        // After 30s unlock grace expires while stationary -> delayed walk break triggers
+        now += 35_000L
+        assertTrue(controller.stepOnce())
+        assertTrue(mobilityEvents.last().shouldStartWalkBreak)
     }
 }

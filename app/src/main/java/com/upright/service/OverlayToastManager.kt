@@ -32,6 +32,7 @@ import com.upright.R
 import com.upright.data.preferences.NudgeDeliveryMode
 import com.upright.domain.DefaultDispatcherProvider
 import com.upright.domain.DispatcherProvider
+import com.upright.domain.WalkBreakStretchGuide
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -61,6 +62,9 @@ class OverlayToastManager(
     private var walkBreakOverlayView: View? = null
     private var walkBreakTimerView: TextView? = null
     private var walkBreakStepsView: TextView? = null
+    private var walkBreakStretchTitleView: TextView? = null
+    private var walkBreakStretchBodyView: TextView? = null
+    private var walkBreakConfiguredHoldSeconds: Int? = null
     private var emergencyHoldJob: Job? = null
 
     init {
@@ -124,9 +128,11 @@ class OverlayToastManager(
 
     fun showOrUpdateWalkBreakOverlay(
         remainingSeconds: Int,
+        totalBreakSeconds: Int = remainingSeconds,
         stepsWalked: Int,
         stepGoal: Int,
         allowSnooze: Boolean,
+        dismissHoldSeconds: Int = 5,
         hapticsEnabled: Boolean,
         onSnooze: () -> Unit,
         onEmergencyUnlock: () -> Unit
@@ -139,21 +145,28 @@ class OverlayToastManager(
                 return@launch
             }
 
+            val safeHoldSeconds = dismissHoldSeconds.coerceIn(0, 30)
             val existing = walkBreakOverlayView
-            if (existing != null && existing.isAttachedToWindow) {
-                updateWalkBreakTexts(remainingSeconds, stepsWalked, stepGoal)
+            if (existing != null &&
+                existing.isAttachedToWindow &&
+                walkBreakConfiguredHoldSeconds == safeHoldSeconds
+            ) {
+                updateWalkBreakTexts(remainingSeconds, totalBreakSeconds, stepsWalked, stepGoal)
                 return@launch
             }
 
             removeWalkBreakOverlaySafely()
             val overlay = createWalkBreakView(
                 remainingSeconds = remainingSeconds,
+                totalBreakSeconds = totalBreakSeconds,
                 stepsWalked = stepsWalked,
                 stepGoal = stepGoal,
                 allowSnooze = allowSnooze,
+                dismissHoldSeconds = safeHoldSeconds,
                 onSnooze = onSnooze,
                 onEmergencyUnlock = onEmergencyUnlock
             )
+            walkBreakConfiguredHoldSeconds = safeHoldSeconds
 
             val params = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
@@ -393,9 +406,11 @@ class OverlayToastManager(
     @SuppressLint("ClickableViewAccessibility")
     private fun createWalkBreakView(
         remainingSeconds: Int,
+        totalBreakSeconds: Int,
         stepsWalked: Int,
         stepGoal: Int,
         allowSnooze: Boolean,
+        dismissHoldSeconds: Int,
         onSnooze: () -> Unit,
         onEmergencyUnlock: () -> Unit
     ): View {
@@ -454,17 +469,55 @@ class OverlayToastManager(
             setTextColor(Color.rgb(220, 238, 235))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             gravity = Gravity.CENTER
-            setPadding(0, dpToPx(6), 0, dpToPx(22))
+            setPadding(0, dpToPx(6), 0, dpToPx(14))
         }
         walkBreakStepsView = stepsView
 
-        updateWalkBreakTexts(remainingSeconds, stepsWalked, stepGoal)
+        val stretchCard = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dpToPx(16), dpToPx(12), dpToPx(16), dpToPx(12))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dpToPx(16).toFloat()
+                setColor(Color.argb(115, 13, 110, 102))
+                setStroke(dpToPx(1), Color.argb(95, 94, 234, 212))
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = dpToPx(18)
+            }
+        }
+
+        val stretchTitleView = TextView(context).apply {
+            setTextColor(Color.rgb(153, 246, 228))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+        }
+        walkBreakStretchTitleView = stretchTitleView
+
+        val stretchBodyView = TextView(context).apply {
+            setTextColor(Color.rgb(220, 238, 235))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            gravity = Gravity.CENTER
+            setPadding(0, dpToPx(4), 0, 0)
+        }
+        walkBreakStretchBodyView = stretchBodyView
+
+        stretchCard.addView(stretchTitleView)
+        stretchCard.addView(stretchBodyView)
+
+        updateWalkBreakTexts(remainingSeconds, totalBreakSeconds, stepsWalked, stepGoal)
 
         card.addView(badgeView)
         card.addView(headingView)
         card.addView(subtitleView)
         card.addView(timerView)
         card.addView(stepsView)
+        card.addView(stretchCard)
 
         if (allowSnooze) {
             val snoozeButton = Button(context).apply {
@@ -484,8 +537,13 @@ class OverlayToastManager(
             card.addView(snoozeButton)
         }
 
-        val emergencyButton = Button(context).apply {
-            text = "Emergency Unlock (Hold 3s)"
+        val dismissButton = Button(context).apply {
+            val defaultLabel = if (dismissHoldSeconds <= 0) {
+                "Dismiss Break"
+            } else {
+                "Unlock Early (Hold ${dismissHoldSeconds}s)"
+            }
+            text = defaultLabel
             setTextColor(Color.rgb(203, 225, 222))
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
@@ -494,43 +552,47 @@ class OverlayToastManager(
                 setStroke(dpToPx(1), Color.argb(120, 203, 225, 222))
             }
             setPadding(dpToPx(16), dpToPx(10), dpToPx(16), dpToPx(10))
-            val lp = LinearLayout.LayoutParams(
+            layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
                 topMargin = dpToPx(12)
             }
-            layoutParams = lp
 
-            setOnTouchListener { view, event ->
-                when (event.action) {
-                    MotionEvent.ACTION_DOWN -> {
-                        emergencyHoldJob?.cancel()
-                        (view as Button).text = "Keep holding (3s)..."
-                        emergencyHoldJob = scope.launch {
-                            delay(1_000L)
-                            view.text = "Keep holding (2s)..."
-                            delay(1_000L)
-                            view.text = "Keep holding (1s)..."
-                            delay(1_000L)
-                            dismissWalkBreakOverlay()
-                            onEmergencyUnlock()
+            if (dismissHoldSeconds <= 0) {
+                setOnClickListener {
+                    dismissWalkBreakOverlay()
+                    onEmergencyUnlock()
+                }
+            } else {
+                setOnTouchListener { view, event ->
+                    when (event.action) {
+                        MotionEvent.ACTION_DOWN -> {
+                            emergencyHoldJob?.cancel()
+                            emergencyHoldJob = scope.launch {
+                                for (remainingHold in dismissHoldSeconds downTo 1) {
+                                    (view as Button).text = "Keep holding (${remainingHold}s)..."
+                                    delay(1_000L)
+                                }
+                                dismissWalkBreakOverlay()
+                                onEmergencyUnlock()
+                            }
+                            true
                         }
-                        true
-                    }
 
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        emergencyHoldJob?.cancel()
-                        emergencyHoldJob = null
-                        (view as Button).text = "Emergency Unlock (Hold 3s)"
-                        true
-                    }
+                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                            emergencyHoldJob?.cancel()
+                            emergencyHoldJob = null
+                            (view as Button).text = defaultLabel
+                            true
+                        }
 
-                    else -> false
+                        else -> false
+                    }
                 }
             }
         }
-        card.addView(emergencyButton)
+        card.addView(dismissButton)
 
         root.addView(card)
         return root
@@ -538,6 +600,7 @@ class OverlayToastManager(
 
     private fun updateWalkBreakTexts(
         remainingSeconds: Int,
+        totalBreakSeconds: Int,
         stepsWalked: Int,
         stepGoal: Int
     ) {
@@ -545,6 +608,10 @@ class OverlayToastManager(
         val secs = remainingSeconds % 60
         walkBreakTimerView?.text = String.format(Locale.US, "%02d:%02d", mins, secs)
         walkBreakStepsView?.text = "Steps this break: $stepsWalked / $stepGoal (or wait out timer)"
+        val elapsedSeconds = (totalBreakSeconds - remainingSeconds).coerceAtLeast(0)
+        val cue = WalkBreakStretchGuide.cueForBreakProgress(elapsedSeconds)
+        walkBreakStretchTitleView?.text = "Guided Reset: ${cue.title}"
+        walkBreakStretchBodyView?.text = cue.instruction
     }
 
     private fun removeCurrentOverlaySafely() {
@@ -564,6 +631,9 @@ class OverlayToastManager(
         walkBreakOverlayView = null
         walkBreakTimerView = null
         walkBreakStepsView = null
+        walkBreakStretchTitleView = null
+        walkBreakStretchBodyView = null
+        walkBreakConfiguredHoldSeconds = null
         try {
             if (view.isAttachedToWindow) {
                 windowManager?.removeView(view)

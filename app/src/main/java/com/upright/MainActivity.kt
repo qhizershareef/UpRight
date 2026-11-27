@@ -29,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -233,6 +234,7 @@ class MainActivity : ComponentActivity() {
                                         modifier = Modifier.fillMaxWidth(),
                                         shape = RoundedCornerShape(28.dp),
                                         color = glassFill,
+                                        contentColor = MaterialTheme.colorScheme.onSurface,
                                         shadowElevation = if (isDark) 0.dp else 6.dp,
                                         border = BorderStroke(
                                             width = 1.dp,
@@ -246,6 +248,7 @@ class MainActivity : ComponentActivity() {
                                     ) {
                                         NavigationBar(
                                             containerColor = Color.Transparent,
+                                            contentColor = MaterialTheme.colorScheme.onSurface,
                                             tonalElevation = 0.dp,
                                             windowInsets = WindowInsets(0)
                                         ) {
@@ -259,7 +262,14 @@ class MainActivity : ComponentActivity() {
                                                             contentDescription = destination.label
                                                         )
                                                     },
-                                                    label = { Text(destination.label) }
+                                                    label = { Text(destination.label) },
+                                                    colors = NavigationBarItemDefaults.colors(
+                                                        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
                                                 )
                                             }
                                         }
@@ -353,6 +363,9 @@ class MainActivity : ComponentActivity() {
                                 onUpdateSedentaryLimitMinutes = settingsViewModel::updateSedentaryLimitMinutes,
                                 onUpdateWalkBreakMinutes = settingsViewModel::updateWalkBreakMinutes,
                                 onUpdateEnforceWalkLockOverlay = settingsViewModel::updateEnforceWalkLockOverlay,
+                                onUpdateWalkDismissHoldSeconds = settingsViewModel::updateWalkDismissHoldSeconds,
+                                onUpdateEyeStrainRemindersEnabled = settingsViewModel::updateEyeStrainRemindersEnabled,
+                                onUpdateLowLightAlertEnabled = settingsViewModel::updateLowLightAlertEnabled,
                                 onUpdateHapticsEnabled = settingsViewModel::updateHapticsEnabled,
                                 onUpdateNudgeDeliveryMode = settingsViewModel::updateNudgeDeliveryMode,
                                 onUpdateAutoPauseSchedule = settingsViewModel::updateAutoPauseSchedule,

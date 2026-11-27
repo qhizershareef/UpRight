@@ -11,8 +11,10 @@ data class MobilityConfig(
     val walkBreakStepGoal: Int = 120,
     val enforceLockOverlay: Boolean = true,
     val allowSnoozeOnBreak: Boolean = true,
+    val dismissHoldSeconds: Int = 5,
     val mobilityStepThreshold: Int = 25,
-    val screenOffResetMinutes: Int = 20
+    val screenOffResetMinutes: Int = 20,
+    val unlockGraceSeconds: Int = 30
 )
 
 /**
@@ -28,6 +30,7 @@ data class MobilityEvaluation(
     val walkBreakStepGoal: Int,
     val enforceLockOverlay: Boolean,
     val allowSnoozeOnBreak: Boolean,
+    val dismissHoldSeconds: Int = 5,
     val shouldStartWalkBreak: Boolean = false,
     val shouldNotifyWalkNudge: Boolean = false,
     val walkBreakCompleted: Boolean = false
@@ -37,8 +40,8 @@ data class MobilityEvaluation(
  * Pure Kotlin sedentary and walking-break state tracker.
  * Uses hardware step-counter deltas (TYPE_STEP_COUNTER) from periodic one-shot polls
  * rather than hand/tilt movement deltas so holding or tilting the phone while sitting
- * still accurately accumulates stationary time. Respects sleep/auto-pause schedules
- * and prolonged screen-off resets.
+ * still accurately accumulates stationary time. Active walk breaks pause countdown on lock
+ * and resume cleanly upon unlock unless step goal is reached while away, preventing bypasses.
  */
 class MobilityTracker(
     private val timeProvider: () -> Long = { System.currentTimeMillis() }
@@ -51,35 +54,77 @@ class MobilityTracker(
     private var snoozedUntilMillis: Long? = null
     private var walkBreakStartedAtMillis: Long? = null
     private var walkBreakUntilMillis: Long? = null
+    private var pausedBreakRemainingMillis: Long? = null
     private var walkBreakStartSteps: Float? = null
+    private var unlockedGraceUntilMillis: Long? = null
 
     fun onScreenOff() {
-        screenOffAtMillis = timeProvider()
+        val now = timeProvider()
+        screenOffAtMillis = now
+        unlockedGraceUntilMillis = null
+        val breakUntil = walkBreakUntilMillis
+        if (breakUntil != null) {
+            val remaining = (breakUntil - now).coerceAtLeast(1_000L)
+            pausedBreakRemainingMillis = remaining
+            walkBreakUntilMillis = null
+        }
     }
 
     fun onScreenOn(config: MobilityConfig) {
         val now = timeProvider()
         val offAt = screenOffAtMillis
         screenOffAtMillis = null
+
+        val pausedRemaining = pausedBreakRemainingMillis
+        if (pausedRemaining != null) {
+            pausedBreakRemainingMillis = null
+            walkBreakUntilMillis = now + pausedRemaining
+            return
+        }
+
         if (offAt != null && (now - offAt) >= config.screenOffResetMinutes * 60_000L) {
             if (!isBreakActive(now)) {
                 resetSedentaryWindow(now, lastObservedSteps)
             }
+        } else if (offAt != null && config.unlockGraceSeconds > 0 && !isBreakActive(now)) {
+            unlockedGraceUntilMillis = now + config.unlockGraceSeconds * 1_000L
+        }
+    }
+
+    /**
+     * Returns an active break snapshot if a walk break is currently ongoing or paused across unlock,
+     * allowing the service to immediately re-display its full-screen overlay upon unlock.
+     */
+    fun resumeActiveBreakSnapshot(config: MobilityConfig): MobilityEvaluation? {
+        if (!config.enabled) return null
+        val now = timeProvider()
+        val pausedRemaining = pausedBreakRemainingMillis
+        if (pausedRemaining != null) {
+            pausedBreakRemainingMillis = null
+            walkBreakUntilMillis = now + pausedRemaining
+        }
+        return if (isBreakActive(now)) {
+            buildSnapshot(now, config)
+        } else {
+            null
         }
     }
 
     fun startWalkBreak(config: MobilityConfig): MobilityEvaluation {
         val now = timeProvider()
+        pausedBreakRemainingMillis = null
         walkBreakStartedAtMillis = now
         walkBreakUntilMillis = now + config.walkBreakMinutes.coerceAtLeast(1) * 60_000L
         walkBreakStartSteps = lastObservedSteps
         sedentaryStartMillis = null
         snoozedUntilMillis = null
+        unlockedGraceUntilMillis = null
         return buildSnapshot(now, config, shouldStart = true)
     }
 
     fun snoozeWalkBreak(snoozeMinutes: Int = 10) {
         val now = timeProvider()
+        pausedBreakRemainingMillis = null
         walkBreakStartedAtMillis = null
         walkBreakUntilMillis = null
         walkBreakStartSteps = null
@@ -88,6 +133,7 @@ class MobilityTracker(
 
     fun completeWalkBreakEarly() {
         val now = timeProvider()
+        pausedBreakRemainingMillis = null
         walkBreakStartedAtMillis = null
         walkBreakUntilMillis = null
         walkBreakStartSteps = null
@@ -96,6 +142,7 @@ class MobilityTracker(
 
     fun markUserWalkedNow() {
         val now = timeProvider()
+        pausedBreakRemainingMillis = null
         snoozedUntilMillis = null
         walkBreakStartedAtMillis = null
         walkBreakUntilMillis = null
@@ -109,9 +156,11 @@ class MobilityTracker(
         baselineSteps = null
         lastObservedSteps = null
         snoozedUntilMillis = null
+        pausedBreakRemainingMillis = null
         walkBreakStartedAtMillis = null
         walkBreakUntilMillis = null
         walkBreakStartSteps = null
+        unlockedGraceUntilMillis = null
     }
 
     fun evaluate(
@@ -135,6 +184,12 @@ class MobilityTracker(
             return buildSnapshot(now, config)
         }
 
+        val pausedRemaining = pausedBreakRemainingMillis
+        if (pausedRemaining != null) {
+            pausedBreakRemainingMillis = null
+            walkBreakUntilMillis = now + pausedRemaining
+        }
+
         val breakUntil = walkBreakUntilMillis
         if (breakUntil != null) {
             if (stepCount != null && walkBreakStartSteps == null) {
@@ -144,6 +199,7 @@ class MobilityTracker(
             val reachedGoalBySteps =
                 stepCount != null && stepsWalked >= config.walkBreakStepGoal
             if (now >= breakUntil || reachedGoalBySteps) {
+                pausedBreakRemainingMillis = null
                 walkBreakStartedAtMillis = null
                 walkBreakUntilMillis = null
                 walkBreakStartSteps = null
@@ -185,6 +241,11 @@ class MobilityTracker(
         val limitMillis = config.sedentaryLimitMinutes.coerceAtLeast(1) * 60_000L
 
         if (elapsedMillis >= limitMillis) {
+            val graceUntil = unlockedGraceUntilMillis
+            if (graceUntil != null && now < graceUntil) {
+                return buildSnapshot(now, config)
+            }
+            unlockedGraceUntilMillis = null
             return if (config.enforceLockOverlay) {
                 startWalkBreak(config)
             } else {
@@ -204,6 +265,7 @@ class MobilityTracker(
     private fun resetSedentaryWindow(nowMillis: Long, currentSteps: Float?) {
         sedentaryStartMillis = nowMillis
         baselineSteps = currentSteps
+        unlockedGraceUntilMillis = null
     }
 
     private fun computeStepsWalkedInBreak(currentSteps: Float?): Int {
@@ -240,6 +302,7 @@ class MobilityTracker(
             walkBreakStepGoal = config.walkBreakStepGoal,
             enforceLockOverlay = config.enforceLockOverlay,
             allowSnoozeOnBreak = config.allowSnoozeOnBreak,
+            dismissHoldSeconds = config.dismissHoldSeconds.coerceIn(0, 30),
             shouldStartWalkBreak = shouldStart,
             shouldNotifyWalkNudge = shouldNudge,
             walkBreakCompleted = completed

@@ -93,6 +93,24 @@ class SettingsViewModel(
         }
     }
 
+    fun updateWalkDismissHoldSeconds(seconds: Int) {
+        viewModelScope.launch(dispatchers.io) {
+            preferencesRepository.setWalkDismissHoldSeconds(seconds)
+        }
+    }
+
+    fun updateEyeStrainRemindersEnabled(enabled: Boolean) {
+        viewModelScope.launch(dispatchers.io) {
+            preferencesRepository.setEyeStrainRemindersEnabled(enabled)
+        }
+    }
+
+    fun updateLowLightAlertEnabled(enabled: Boolean) {
+        viewModelScope.launch(dispatchers.io) {
+            preferencesRepository.setLowLightAlertEnabled(enabled)
+        }
+    }
+
     fun updateHapticsEnabled(enabled: Boolean) {
         viewModelScope.launch(dispatchers.io) {
             preferencesRepository.setHapticsEnabled(enabled)

@@ -42,7 +42,7 @@ class MobilityTrackerTest {
     }
 
     @Test
-    fun `low strictness emits soft walk nudge instead of enforced lock overlay`() {
+    fun `low strictness opens full-screen dismissible walk break by default`() {
         var now = 0L
         val tracker = MobilityTracker(timeProvider = { now })
         val preset = StrictnessProfiles.presetFor(StrictnessLevel.LOW)
@@ -51,7 +51,30 @@ class MobilityTrackerTest {
             strictnessLevel = StrictnessLevel.LOW,
             sedentaryLimitMinutes = preset.sedentaryLimitMinutes,
             walkBreakMinutes = preset.walkBreakMinutes,
-            enforceLockOverlay = preset.enforceLockOverlay
+            enforceLockOverlay = preset.enforceLockOverlay,
+            dismissHoldSeconds = preset.walkDismissHoldSeconds
+        )
+
+        tracker.evaluate(stepCount = 0f, movementDelta = 0.01f, isSleepOrAutoPaused = false, config = config)
+        now += 90 * 60_000L
+        val eval = tracker.evaluate(stepCount = 5f, movementDelta = 0.01f, isSleepOrAutoPaused = false, config = config)
+
+        assertTrue(eval.shouldStartWalkBreak)
+        assertTrue(eval.isWalkBreakActive)
+        assertTrue(eval.enforceLockOverlay)
+        assertEquals(0, eval.dismissHoldSeconds)
+    }
+
+    @Test
+    fun `disabling full-screen break overlay emits soft walk nudge instead`() {
+        var now = 0L
+        val tracker = MobilityTracker(timeProvider = { now })
+        val config = MobilityConfig(
+            enabled = true,
+            strictnessLevel = StrictnessLevel.LOW,
+            sedentaryLimitMinutes = 90,
+            walkBreakMinutes = 2,
+            enforceLockOverlay = false
         )
 
         tracker.evaluate(stepCount = 0f, movementDelta = 0.01f, isSleepOrAutoPaused = false, config = config)
@@ -165,5 +188,107 @@ class MobilityTrackerTest {
         assertFalse(completed.isWalkBreakActive)
         assertTrue(completed.walkBreakCompleted)
         assertEquals(0, completed.sedentaryElapsedMinutes)
+    }
+
+    @Test
+    fun `walk break crossing limit while locked delays until unlock grace finishes when still stationary`() {
+        var now = 0L
+        val tracker = MobilityTracker(timeProvider = { now })
+        val config = MobilityConfig(
+            sedentaryLimitMinutes = 60,
+            enforceLockOverlay = true,
+            screenOffResetMinutes = 20,
+            unlockGraceSeconds = 30
+        )
+
+        tracker.evaluate(stepCount = 200f, movementDelta = 0.01f, isSleepOrAutoPaused = false, config = config)
+        now += 50 * 60_000L
+        tracker.evaluate(stepCount = 204f, movementDelta = 0.01f, isSleepOrAutoPaused = false, config = config)
+
+        // Lock for 15m (< 20m reset), so total stationary reaches 65m while locked
+        tracker.onScreenOff()
+        now += 15 * 60_000L
+        tracker.onScreenOn(config)
+
+        // Immediate unlock poll sits inside 30s grace window (no sudden break overlay)
+        val atUnlock = tracker.evaluate(stepCount = 205f, movementDelta = 0.01f, isSleepOrAutoPaused = false, config = config)
+        assertFalse(atUnlock.shouldStartWalkBreak)
+        assertFalse(atUnlock.isWalkBreakActive)
+        assertEquals(65, atUnlock.sedentaryElapsedMinutes)
+
+        // Still inside grace window at +20s
+        now += 20_000L
+        val midGrace = tracker.evaluate(stepCount = 206f, movementDelta = 0.01f, isSleepOrAutoPaused = false, config = config)
+        assertFalse(midGrace.shouldStartWalkBreak)
+
+        // Once 30s grace elapses with no sufficient walking, delayed walk break begins
+        now += 15_000L
+        val afterGrace = tracker.evaluate(stepCount = 206f, movementDelta = 0.01f, isSleepOrAutoPaused = false, config = config)
+        assertTrue(afterGrace.shouldStartWalkBreak)
+        assertTrue(afterGrace.isWalkBreakActive)
+    }
+
+    @Test
+    fun `steps walked while screen off cancel pending delayed walk break upon unlock`() {
+        var now = 0L
+        val tracker = MobilityTracker(timeProvider = { now })
+        val config = MobilityConfig(
+            sedentaryLimitMinutes = 60,
+            mobilityStepThreshold = 25,
+            screenOffResetMinutes = 20,
+            unlockGraceSeconds = 30
+        )
+
+        tracker.evaluate(stepCount = 100f, movementDelta = 0.01f, isSleepOrAutoPaused = false, config = config)
+        now += 55 * 60_000L
+        tracker.evaluate(stepCount = 105f, movementDelta = 0.01f, isSleepOrAutoPaused = false, config = config)
+
+        tracker.onScreenOff()
+        now += 10 * 60_000L
+        tracker.onScreenOn(config)
+
+        // User walked 40 steps while phone was locked
+        val onUnlockAfterWalk = tracker.evaluate(stepCount = 140f, movementDelta = 0.2f, isSleepOrAutoPaused = false, config = config)
+        assertFalse(onUnlockAfterWalk.shouldStartWalkBreak)
+        assertEquals(0, onUnlockAfterWalk.sedentaryElapsedMinutes)
+
+        now += 35_000L
+        val afterGrace = tracker.evaluate(stepCount = 142f, movementDelta = 0.01f, isSleepOrAutoPaused = false, config = config)
+        assertFalse(afterGrace.shouldStartWalkBreak)
+    }
+
+    @Test
+    fun `locking and unlocking during active walk break pauses timer and re-opens dialog`() {
+        var now = 0L
+        val tracker = MobilityTracker(timeProvider = { now })
+        val config = MobilityConfig(
+            sedentaryLimitMinutes = 60,
+            walkBreakMinutes = 2,
+            walkBreakStepGoal = 120,
+            enforceLockOverlay = true,
+            dismissHoldSeconds = 10
+        )
+
+        tracker.evaluate(stepCount = 300f, movementDelta = 0.01f, isSleepOrAutoPaused = false, config = config)
+        now += 60 * 60_000L
+        val started = tracker.evaluate(stepCount = 300f, movementDelta = 0.01f, isSleepOrAutoPaused = false, config = config)
+        assertTrue(started.isWalkBreakActive)
+        assertEquals(120, started.walkBreakRemainingSeconds)
+        assertEquals(10, started.dismissHoldSeconds)
+
+        // Advance 30s -> 90s remaining, then lock phone for 5 minutes without walking
+        now += 30_000L
+        tracker.onScreenOff()
+        now += 5 * 60_000L
+        tracker.onScreenOn(config)
+
+        val resumed = tracker.resumeActiveBreakSnapshot(config)
+        assertTrue(resumed != null && resumed.isWalkBreakActive)
+        assertEquals(90, resumed!!.walkBreakRemainingSeconds)
+
+        // Taking steps while locked still completes the active break on unlock
+        val afterSteps = tracker.evaluate(stepCount = 430f, movementDelta = 0.5f, isSleepOrAutoPaused = false, config = config)
+        assertFalse(afterSteps.isWalkBreakActive)
+        assertTrue(afterSteps.walkBreakCompleted)
     }
 }

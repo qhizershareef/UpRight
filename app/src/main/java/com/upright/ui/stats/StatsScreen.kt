@@ -7,7 +7,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -209,8 +208,8 @@ private fun ScoreAndBreakdownCard(
     )
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
     val primaryColor = MaterialTheme.colorScheme.primary
-    val goodColor = if (isSystemInDarkTheme()) UpRightSemanticColors.GoodDark else UpRightSemanticColors.GoodLight
-    val warnColor = if (isSystemInDarkTheme()) UpRightSemanticColors.WarningDark else UpRightSemanticColors.WarningLight
+    val goodColor = UpRightSemanticColors.goodColor()
+    val warnColor = UpRightSemanticColors.warningColor()
 
     MinimalCard {
         Column(
@@ -559,8 +558,8 @@ private fun EventTimelineRow(
     isExpanded: Boolean,
     onClick: () -> Unit
 ) {
-    val goodColor = if (isSystemInDarkTheme()) UpRightSemanticColors.GoodDark else UpRightSemanticColors.GoodLight
-    val warnColor = if (isSystemInDarkTheme()) UpRightSemanticColors.WarningDark else UpRightSemanticColors.WarningLight
+    val goodColor = UpRightSemanticColors.goodColor()
+    val warnColor = UpRightSemanticColors.warningColor()
 
     val (icon, tint, title) = when (event.eventType) {
         PostureEventTypes.ALERT_TRIGGERED -> Triple(

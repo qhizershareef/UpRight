@@ -108,6 +108,7 @@ fun MinimalCard(
             modifier = modifier.fillMaxWidth(),
             shape = shape,
             color = resolvedColor,
+            contentColor = MaterialTheme.colorScheme.onSurface,
             shadowElevation = elevation,
             border = border
         ) {
@@ -118,6 +119,7 @@ fun MinimalCard(
             modifier = modifier.fillMaxWidth(),
             shape = shape,
             color = resolvedColor,
+            contentColor = MaterialTheme.colorScheme.onSurface,
             shadowElevation = elevation,
             border = border
         ) {
@@ -159,6 +161,7 @@ fun SubtleGlassCard(
         modifier = modifier.fillMaxWidth(),
         shape = shape,
         color = baseFill,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         shadowElevation = if (isDark) 2.dp else 6.dp,
         border = BorderStroke(
             width = 1.dp,

@@ -10,15 +10,15 @@ enum class StrictnessLevel(
 ) {
     LOW(
         label = "Low",
-        summary = "Relaxed posture angle (35°), 4 min nudge trigger, 90 min walk reminder only"
+        summary = "Relaxed posture angle (35°), 4 min nudge, 90 min full-screen break (dismissible)"
     ),
     MEDIUM(
         label = "Medium",
-        summary = "Balanced angle (40°), 2 min nudge trigger + hourly 2m walk break (with snooze)"
+        summary = "Balanced angle (40°), 2 min nudge + hourly 2m break (Hold 5s / Snooze)"
     ),
     HIGH(
         label = "High",
-        summary = "Upright angle (45°), 35s nudge trigger + enforced 3m walk break every 45m"
+        summary = "Upright angle (45°), 35s nudge + enforced 3m break every 45m (Hold 10s)"
     )
 }
 
@@ -32,7 +32,8 @@ data class StrictnessPreset(
     val walkBreakMinutes: Int,
     val walkBreakStepGoal: Int,
     val enforceLockOverlay: Boolean,
-    val allowSnoozeOnBreak: Boolean
+    val allowSnoozeOnBreak: Boolean,
+    val walkDismissHoldSeconds: Int
 )
 
 object StrictnessProfiles {
@@ -47,8 +48,9 @@ object StrictnessProfiles {
             sedentaryLimitMinutes = 90,
             walkBreakMinutes = 2,
             walkBreakStepGoal = 100,
-            enforceLockOverlay = false,
-            allowSnoozeOnBreak = true
+            enforceLockOverlay = true,
+            allowSnoozeOnBreak = true,
+            walkDismissHoldSeconds = 0
         )
 
         StrictnessLevel.MEDIUM -> StrictnessPreset(
@@ -61,7 +63,8 @@ object StrictnessProfiles {
             walkBreakMinutes = 2,
             walkBreakStepGoal = 120,
             enforceLockOverlay = true,
-            allowSnoozeOnBreak = true
+            allowSnoozeOnBreak = true,
+            walkDismissHoldSeconds = 5
         )
 
         StrictnessLevel.HIGH -> StrictnessPreset(
@@ -74,7 +77,8 @@ object StrictnessProfiles {
             walkBreakMinutes = 3,
             walkBreakStepGoal = 200,
             enforceLockOverlay = true,
-            allowSnoozeOnBreak = false
+            allowSnoozeOnBreak = false,
+            walkDismissHoldSeconds = 10
         )
     }
 }

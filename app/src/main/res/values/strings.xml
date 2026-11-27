@@ -12,6 +12,8 @@
     <string name="notification_monitoring_auto_pause_text">Auto-paused for scheduled quiet hours</string>
     <string name="notification_action_stop">Stop</string>
     <string name="nudge_posture_check">Quick posture check — raise your phone slightly</string>
+    <string name="nudge_eye_strain">20-20-20 break — look 20 ft away for 20 seconds</string>
+    <string name="nudge_low_light">Dim lighting detected — turn on a light or lift your screen</string>
     <string name="lying_down_prompt_title">Are you lying down?</string>
     <string name="lying_down_prompt_text">Pause posture nudges for 1 hour so you can relax comfortably.</string>
     <string name="lying_down_action_pause">Yes, pause for 1 hr</string>

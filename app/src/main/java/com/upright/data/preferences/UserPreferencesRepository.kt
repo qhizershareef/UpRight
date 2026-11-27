@@ -13,6 +13,7 @@ import com.upright.domain.MobilityConfig
 import com.upright.domain.PostureConfig
 import com.upright.domain.StrictnessLevel
 import com.upright.domain.StrictnessProfiles
+import com.upright.domain.WellnessConfig
 import com.upright.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -51,6 +52,9 @@ data class UserPreferences(
     val walkBreakMinutes: Int = 2,
     val walkBreakStepGoal: Int = 120,
     val enforceWalkLockOverlay: Boolean = true,
+    val walkDismissHoldSeconds: Int = 5,
+    val eyeStrainRemindersEnabled: Boolean = true,
+    val lowLightAlertEnabled: Boolean = true,
     val hapticsEnabled: Boolean = true,
     val nudgeDeliveryMode: NudgeDeliveryMode = NudgeDeliveryMode.AUTO_OVERLAY,
     val autoPauseStartMinute: Int? = null,
@@ -73,10 +77,16 @@ data class UserPreferences(
             sedentaryLimitMinutes = sedentaryLimitMinutes,
             walkBreakMinutes = walkBreakMinutes,
             walkBreakStepGoal = walkBreakStepGoal,
-            enforceLockOverlay = enforceWalkLockOverlay && strictnessLevel != StrictnessLevel.LOW,
-            allowSnoozeOnBreak = strictnessDefaults.allowSnoozeOnBreak
+            enforceLockOverlay = enforceWalkLockOverlay,
+            allowSnoozeOnBreak = strictnessDefaults.allowSnoozeOnBreak,
+            dismissHoldSeconds = walkDismissHoldSeconds
         )
     }
+
+    fun toWellnessConfig(): WellnessConfig = WellnessConfig(
+        eyeStrainEnabled = eyeStrainRemindersEnabled,
+        lowLightGuardEnabled = lowLightAlertEnabled
+    )
 }
 
 class UserPreferencesRepository(
@@ -121,6 +131,10 @@ class UserPreferencesRepository(
             walkBreakStepGoal = (prefs[Keys.WALK_BREAK_STEP_GOAL] ?: defaults.walkBreakStepGoal)
                 .coerceIn(30, 500),
             enforceWalkLockOverlay = prefs[Keys.ENFORCE_WALK_LOCK_OVERLAY] ?: defaults.enforceLockOverlay,
+            walkDismissHoldSeconds = (prefs[Keys.WALK_DISMISS_HOLD_SECONDS] ?: defaults.walkDismissHoldSeconds)
+                .coerceIn(0, 30),
+            eyeStrainRemindersEnabled = prefs[Keys.EYE_STRAIN_REMINDERS_ENABLED] ?: true,
+            lowLightAlertEnabled = prefs[Keys.LOW_LIGHT_ALERT_ENABLED] ?: true,
             hapticsEnabled = prefs[Keys.HAPTICS_ENABLED] ?: true,
             nudgeDeliveryMode = deliveryMode,
             autoPauseStartMinute = prefs[Keys.AUTO_PAUSE_START_MINUTE],
@@ -154,6 +168,7 @@ class UserPreferencesRepository(
             prefs[Keys.WALK_BREAK_MINUTES] = preset.walkBreakMinutes
             prefs[Keys.WALK_BREAK_STEP_GOAL] = preset.walkBreakStepGoal
             prefs[Keys.ENFORCE_WALK_LOCK_OVERLAY] = preset.enforceLockOverlay
+            prefs[Keys.WALK_DISMISS_HOLD_SECONDS] = preset.walkDismissHoldSeconds
         }
     }
 
@@ -191,6 +206,18 @@ class UserPreferencesRepository(
 
     suspend fun setEnforceWalkLockOverlay(enforce: Boolean) {
         dataStore.edit { it[Keys.ENFORCE_WALK_LOCK_OVERLAY] = enforce }
+    }
+
+    suspend fun setWalkDismissHoldSeconds(seconds: Int) {
+        dataStore.edit { it[Keys.WALK_DISMISS_HOLD_SECONDS] = seconds.coerceIn(0, 30) }
+    }
+
+    suspend fun setEyeStrainRemindersEnabled(enabled: Boolean) {
+        dataStore.edit { it[Keys.EYE_STRAIN_REMINDERS_ENABLED] = enabled }
+    }
+
+    suspend fun setLowLightAlertEnabled(enabled: Boolean) {
+        dataStore.edit { it[Keys.LOW_LIGHT_ALERT_ENABLED] = enabled }
     }
 
     suspend fun setHapticsEnabled(enabled: Boolean) {
@@ -242,6 +269,9 @@ class UserPreferencesRepository(
         val WALK_BREAK_MINUTES = intPreferencesKey("walk_break_minutes")
         val WALK_BREAK_STEP_GOAL = intPreferencesKey("walk_break_step_goal")
         val ENFORCE_WALK_LOCK_OVERLAY = booleanPreferencesKey("enforce_walk_lock_overlay")
+        val WALK_DISMISS_HOLD_SECONDS = intPreferencesKey("walk_dismiss_hold_seconds")
+        val EYE_STRAIN_REMINDERS_ENABLED = booleanPreferencesKey("eye_strain_reminders_enabled")
+        val LOW_LIGHT_ALERT_ENABLED = booleanPreferencesKey("low_light_alert_enabled")
         val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
         val NUDGE_DELIVERY_MODE = stringPreferencesKey("nudge_delivery_mode")
         val AUTO_PAUSE_START_MINUTE = intPreferencesKey("auto_pause_start_minute")

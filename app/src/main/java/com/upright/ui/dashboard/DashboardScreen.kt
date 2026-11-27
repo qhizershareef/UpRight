@@ -5,7 +5,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -328,8 +327,8 @@ private fun LivePitchCard(
     onOpenCalibration: () -> Unit,
     onPreviewNudge: () -> Unit
 ) {
-    val goodColor = if (isSystemInDarkTheme()) UpRightSemanticColors.GoodDark else UpRightSemanticColors.GoodLight
-    val warnColor = if (isSystemInDarkTheme()) UpRightSemanticColors.WarningDark else UpRightSemanticColors.WarningLight
+    val goodColor = UpRightSemanticColors.goodColor()
+    val warnColor = UpRightSemanticColors.warningColor()
 
     val statusColor = when (uiState.latestClassification) {
         SampleClassification.GOOD -> goodColor
@@ -484,7 +483,12 @@ private fun MobilityBreakCard(
     val limitMinutes = uiState.sedentaryLimitMinutes.coerceAtLeast(1)
     val limitSeconds = limitMinutes * 60
     val progress = (uiState.sedentaryElapsedSeconds.toFloat() / limitSeconds.toFloat()).coerceIn(0f, 1f)
-    val enforcesLock = uiState.strictnessLevel != StrictnessLevel.LOW
+    val enforcesLock = uiState.enforceWalkLockOverlay
+    val dismissLabel = if (uiState.walkDismissHoldSeconds <= 0) {
+        "Dismissible"
+    } else {
+        "Hold ${uiState.walkDismissHoldSeconds}s"
+    }
     val elapsedMins = uiState.sedentaryElapsedSeconds / 60
     val elapsedRemSecs = uiState.sedentaryElapsedSeconds % 60
     val elapsedFormatted = if (elapsedMins == 0) "${elapsedRemSecs}s" else "${elapsedMins}m ${elapsedRemSecs}s"
@@ -515,7 +519,7 @@ private fun MobilityBreakCard(
                     label = when {
                         uiState.isWalkBreakActive -> "Break Active"
                         uiState.isAutoPaused -> "Sleep Paused"
-                        enforcesLock -> "Timed Lock"
+                        enforcesLock -> "Break ($dismissLabel)"
                         else -> "Nudge Only"
                     },
                     dotColor = if (uiState.isWalkBreakActive) MaterialTheme.colorScheme.tertiary
@@ -563,7 +567,8 @@ private fun MobilityBreakCard(
                 )
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -590,10 +595,12 @@ private fun MobilityBreakCard(
                     text = when {
                         !uiState.hasActivityRecognitionPermission ->
                             "Step counter off—allow Physical Activity below so walking auto-resets this timer."
+                        enforcesLock && uiState.walkDismissHoldSeconds <= 0 ->
+                            "Walk 25+ steps to reset automatically, or a dismissible break screen opens after ${limitMinutes}m."
                         enforcesLock ->
-                            "Walk 25+ steps to reset automatically, or UpRight starts a timed break after ${limitMinutes}m."
+                            "Walk 25+ steps to reset automatically, or UpRight opens a timed break after ${limitMinutes}m (Hold ${uiState.walkDismissHoldSeconds}s to unlock)."
                         else ->
-                            "Low strictness sends a gentle walk reminder after ${limitMinutes}m without locking."
+                            "Sends a gentle walk reminder after ${limitMinutes}m without covering the screen."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant

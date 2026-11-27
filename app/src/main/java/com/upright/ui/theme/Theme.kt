@@ -2,12 +2,15 @@ package com.upright.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 
 enum class ThemeMode(val label: String) {
@@ -69,6 +72,20 @@ object UpRightSemanticColors {
     val GoodDark = Color(0xFF34D399)
     val WarningLight = Color(0xFFD97706)
     val WarningDark = Color(0xFFFBBF24)
+
+    @Composable
+    fun goodColor(): Color = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) {
+        GoodDark
+    } else {
+        GoodLight
+    }
+
+    @Composable
+    fun warningColor(): Color = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) {
+        WarningDark
+    } else {
+        WarningLight
+    }
 }
 
 @Composable
@@ -81,11 +98,15 @@ fun UpRightTheme(
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
+    val colors = if (useDarkTheme) DarkColors else LightColors
 
     MaterialTheme(
-        colorScheme = if (useDarkTheme) DarkColors else LightColors,
+        colorScheme = colors,
         typography = UpRightTypography,
-        shapes = UpRightShapes,
-        content = content
-    )
+        shapes = UpRightShapes
+    ) {
+        CompositionLocalProvider(LocalContentColor provides colors.onBackground) {
+            content()
+        }
+    }
 }

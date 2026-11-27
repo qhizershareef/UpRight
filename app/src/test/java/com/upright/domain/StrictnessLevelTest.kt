@@ -20,11 +20,15 @@ class StrictnessLevelTest {
         assertTrue(low.sedentaryLimitMinutes > medium.sedentaryLimitMinutes)
         assertTrue(medium.sedentaryLimitMinutes > high.sedentaryLimitMinutes)
 
-        assertFalse(low.enforceLockOverlay)
+        assertTrue(low.enforceLockOverlay)
+        assertEquals(0, low.walkDismissHoldSeconds)
+        assertTrue(low.allowSnoozeOnBreak)
         assertTrue(medium.enforceLockOverlay)
         assertTrue(medium.allowSnoozeOnBreak)
+        assertEquals(5, medium.walkDismissHoldSeconds)
         assertTrue(high.enforceLockOverlay)
         assertFalse(high.allowSnoozeOnBreak)
+        assertEquals(10, high.walkDismissHoldSeconds)
         assertEquals(3, high.walkBreakMinutes)
     }
 }

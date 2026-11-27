@@ -79,6 +79,9 @@ fun SettingsScreen(
     onUpdateSedentaryLimitMinutes: (Int) -> Unit,
     onUpdateWalkBreakMinutes: (Int) -> Unit,
     onUpdateEnforceWalkLockOverlay: (Boolean) -> Unit,
+    onUpdateWalkDismissHoldSeconds: (Int) -> Unit,
+    onUpdateEyeStrainRemindersEnabled: (Boolean) -> Unit,
+    onUpdateLowLightAlertEnabled: (Boolean) -> Unit,
     onUpdateHapticsEnabled: (Boolean) -> Unit,
     onUpdateNudgeDeliveryMode: (NudgeDeliveryMode) -> Unit,
     onUpdateAutoPauseSchedule: (Int?, Int?) -> Unit,
@@ -215,6 +218,64 @@ fun SettingsScreen(
                             Text("Wake: ${TimeFormatters.formatMinuteOfDay(effectiveEnd)}")
                         }
                     }
+                }
+            }
+        }
+
+        // 3b. Eye & Light Micro-Habits
+        MinimalCard {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                SectionOverline(text = "Eye & Light Micro-Habits")
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "20-20-20 Eye-Strain Guard",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "Gentle nudge after 20m of continuous screen use",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = preferences.eyeStrainRemindersEnabled,
+                        onCheckedChange = onUpdateEyeStrainRemindersEnabled
+                    )
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Dark-Room Tilt Guard",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "Notice sustained downward tilt in dim light (< 5 lux)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = preferences.lowLightAlertEnabled,
+                        onCheckedChange = onUpdateLowLightAlertEnabled
+                    )
                 }
             }
         }
@@ -505,29 +566,42 @@ fun SettingsScreen(
                                 onCommit = { onUpdateWalkBreakMinutes(it.roundToInt()) }
                             )
 
-                            if (preferences.strictnessLevel != StrictnessLevel.LOW) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "Enforce Timed Break Screen",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.Medium
-                                        )
-                                        Text(
-                                            text = "Overlay countdown until walk goal or timer completes",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    Switch(
-                                        checked = preferences.enforceWalkLockOverlay,
-                                        onCheckedChange = onUpdateEnforceWalkLockOverlay
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Full-Screen Walk Break",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Text(
+                                        text = "Cover the screen with countdown & guided stretches",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
+                                Switch(
+                                    checked = preferences.enforceWalkLockOverlay,
+                                    onCheckedChange = onUpdateEnforceWalkLockOverlay
+                                )
+                            }
+
+                            if (preferences.enforceWalkLockOverlay) {
+                                SmoothPreferenceSlider(
+                                    title = "Early Dismiss Hold Time",
+                                    subtitle = "Seconds to hold to unlock early (0s = tap to dismiss)",
+                                    persistedValue = preferences.walkDismissHoldSeconds.toFloat(),
+                                    range = 0f..15f,
+                                    stepSize = 1f,
+                                    formatValue = {
+                                        val s = it.roundToInt()
+                                        if (s <= 0) "Dismissible" else "Hold ${s}s"
+                                    },
+                                    onCommit = { onUpdateWalkDismissHoldSeconds(it.roundToInt()) }
+                                )
                             }
                         }
                     }
@@ -632,12 +706,37 @@ private fun AboutDeveloperCard() {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        runCatching {
+                            uriHandler.openUri("https://github.com/qhizershareef/UpRight/releases/latest")
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Latest Release")
+                    Spacer(modifier = Modifier.size(6.dp))
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                        contentDescription = "Open latest release on GitHub",
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+
                 OutlinedButton(
                     onClick = {
                         runCatching {
                             uriHandler.openUri("https://github.com/qhizershareef/")
                         }
                     },
+                    modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Text("GitHub")

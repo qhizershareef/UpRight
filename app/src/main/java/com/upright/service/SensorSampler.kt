@@ -26,12 +26,14 @@ data class SensorSample(
     val pitchDegrees: Float,
     val isLandscape: Boolean,
     val source: SensorSource,
-    val stepCount: Float? = null
+    val stepCount: Float? = null,
+    val ambientLux: Float? = null
 )
 
 interface PostureSensorSampler {
-    suspend fun sample(): SensorSample?
+    suspend fun sample(includeAmbientLight: Boolean = false): SensorSample?
     suspend fun sampleStepCount(): Float? = null
+    suspend fun sampleAmbientLux(): Float? = null
 }
 
 /**
@@ -46,7 +48,7 @@ class AndroidSensorSampler(
     private val sensorManager =
         context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
 
-    override suspend fun sample(): SensorSample? {
+    override suspend fun sample(includeAmbientLight: Boolean): SensorSample? {
         val manager = sensorManager ?: return null
         val rotationSensor = manager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
         val gravitySensor = manager.getDefaultSensor(Sensor.TYPE_GRAVITY)
@@ -62,7 +64,8 @@ class AndroidSensorSampler(
         } ?: return null
 
         val steps = sampleStepCount()
-        return orientationSample.copy(stepCount = steps)
+        val lux = if (includeAmbientLight) sampleAmbientLux() else null
+        return orientationSample.copy(stepCount = steps, ambientLux = lux)
     }
 
     override suspend fun sampleStepCount(): Float? {
@@ -70,7 +73,15 @@ class AndroidSensorSampler(
         if (!hasActivityRecognitionPermission()) return null
         val stepSensor = manager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) ?: return null
         return withTimeoutOrNull(450L) {
-            captureSingleStepCount(manager, stepSensor)
+            captureSingleScalarSensorValue(manager, stepSensor)
+        }
+    }
+
+    override suspend fun sampleAmbientLux(): Float? {
+        val manager = sensorManager ?: return null
+        val lightSensor = manager.getDefaultSensor(Sensor.TYPE_LIGHT) ?: return null
+        return withTimeoutOrNull(350L) {
+            captureSingleScalarSensorValue(manager, lightSensor)
         }
     }
 
@@ -155,9 +166,9 @@ class AndroidSensorSampler(
         }
     }
 
-    private suspend fun captureSingleStepCount(
+    private suspend fun captureSingleScalarSensorValue(
         manager: SensorManager,
-        stepSensor: Sensor
+        sensor: Sensor
     ): Float? = suspendCancellableCoroutine { continuation ->
         var completed = false
 
@@ -181,7 +192,7 @@ class AndroidSensorSampler(
 
         val registered = manager.registerListener(
             listener,
-            stepSensor,
+            sensor,
             SensorManager.SENSOR_DELAY_NORMAL
         )
 

@@ -132,7 +132,7 @@ class DashboardViewModelTest {
 
         val gravity = GravityVector(0f, 8.5f, 4.9f)
         val sampler = object : PostureSensorSampler {
-            override suspend fun sample(): SensorSample = SensorSample(
+            override suspend fun sample(includeAmbientLight: Boolean): SensorSample = SensorSample(
                 gravity = gravity,
                 pitchDegrees = SensorMath.calculatePitchDegrees(gravity),
                 isLandscape = false,

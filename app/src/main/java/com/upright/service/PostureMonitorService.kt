@@ -30,6 +30,7 @@ import com.upright.domain.MobilityTracker
 import com.upright.domain.PatternAnalyzer
 import com.upright.domain.PostureEvaluator
 import com.upright.domain.PostureEventTypes
+import com.upright.domain.WellnessMicroHabitTracker
 import com.upright.ui.common.TimeFormatters
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -51,6 +52,7 @@ class PostureMonitorService : Service() {
     private lateinit var overlayToastManager: OverlayToastManager
     private lateinit var evaluator: PostureEvaluator
     private lateinit var mobilityTracker: MobilityTracker
+    private lateinit var wellnessTracker: WellnessMicroHabitTracker
     private lateinit var controller: PostureSamplingController
 
     @Volatile
@@ -109,13 +111,16 @@ class PostureMonitorService : Service() {
             timeProvider = { System.currentTimeMillis() }
         )
         mobilityTracker = MobilityTracker(timeProvider = { System.currentTimeMillis() })
+        wellnessTracker = WellnessMicroHabitTracker(timeProvider = { System.currentTimeMillis() })
 
         controller = PostureSamplingController(
             evaluator = evaluator,
             sensorSampler = sensorSampler,
             mobilityTracker = mobilityTracker,
+            wellnessTracker = wellnessTracker,
             configProvider = { currentPreferences.toPostureConfig() },
             mobilityConfigProvider = { currentPreferences.toMobilityConfig() },
+            wellnessConfigProvider = { currentPreferences.toWellnessConfig() },
             isAutoPauseWindowActive = {
                 val nowCal = Calendar.getInstance()
                 val minuteOfDay =
@@ -226,6 +231,26 @@ class PostureMonitorService : Service() {
             },
             onMobilityEvent = { mobilityEval, timestamp ->
                 handleMobilityEvaluation(mobilityEval, timestamp)
+            },
+            onWellnessEvent = { wellnessEval, _ ->
+                val prefs = currentPreferences
+                when {
+                    wellnessEval.shouldTriggerEyeBreakNudge -> {
+                        overlayToastManager.showPostureNudge(
+                            message = getString(R.string.nudge_eye_strain),
+                            hapticsEnabled = prefs.hapticsEnabled,
+                            deliveryMode = prefs.nudgeDeliveryMode
+                        )
+                    }
+
+                    wellnessEval.shouldTriggerLowLightNudge -> {
+                        overlayToastManager.showPostureNudge(
+                            message = getString(R.string.nudge_low_light),
+                            hapticsEnabled = prefs.hapticsEnabled,
+                            deliveryMode = prefs.nudgeDeliveryMode
+                        )
+                    }
+                }
             }
         )
 
@@ -367,6 +392,8 @@ class PostureMonitorService : Service() {
                 )
             )
             startWalkBreakTicker(mobilityEval)
+        } else if (mobilityEval.isWalkBreakActive && walkBreakTickerJob?.isActive != true) {
+            startWalkBreakTicker(mobilityEval)
         } else if (mobilityEval.shouldNotifyWalkNudge) {
             appContainer.postureEventDao.insert(
                 PostureEventEntity(
@@ -398,37 +425,7 @@ class PostureMonitorService : Service() {
         if (walkBreakTickerJob?.isActive == true) return
         val prefs = currentPreferences
         if (initialEval.enforceLockOverlay) {
-            overlayToastManager.showOrUpdateWalkBreakOverlay(
-                remainingSeconds = initialEval.walkBreakRemainingSeconds,
-                stepsWalked = initialEval.walkBreakStepsWalked,
-                stepGoal = initialEval.walkBreakStepGoal,
-                allowSnooze = initialEval.allowSnoozeOnBreak,
-                hapticsEnabled = prefs.hapticsEnabled,
-                onSnooze = {
-                    stopWalkBreakTicker()
-                    mobilityTracker.snoozeWalkBreak(10)
-                    MonitorStateHolder.updateMobilityOnly(
-                        mobilityTracker.evaluate(
-                            stepCount = null,
-                            movementDelta = null,
-                            isSleepOrAutoPaused = false,
-                            config = currentPreferences.toMobilityConfig()
-                        )
-                    )
-                },
-                onEmergencyUnlock = {
-                    stopWalkBreakTicker()
-                    mobilityTracker.completeWalkBreakEarly()
-                    MonitorStateHolder.updateMobilityOnly(
-                        mobilityTracker.evaluate(
-                            stepCount = null,
-                            movementDelta = null,
-                            isSleepOrAutoPaused = false,
-                            config = currentPreferences.toMobilityConfig()
-                        )
-                    )
-                }
-            )
+            showOrUpdateWalkBreakDialog(initialEval, playHaptic = true)
         } else {
             overlayToastManager.showWalkReminderNotification(prefs.hapticsEnabled)
         }
@@ -447,27 +444,54 @@ class PostureMonitorService : Service() {
                 )
                 MonitorStateHolder.updateMobilityOnly(eval)
                 if (eval.isWalkBreakActive && eval.enforceLockOverlay) {
-                    overlayToastManager.showOrUpdateWalkBreakOverlay(
-                        remainingSeconds = eval.walkBreakRemainingSeconds,
-                        stepsWalked = eval.walkBreakStepsWalked,
-                        stepGoal = eval.walkBreakStepGoal,
-                        allowSnooze = eval.allowSnoozeOnBreak,
-                        hapticsEnabled = false,
-                        onSnooze = {
-                            stopWalkBreakTicker()
-                            mobilityTracker.snoozeWalkBreak(10)
-                        },
-                        onEmergencyUnlock = {
-                            stopWalkBreakTicker()
-                            mobilityTracker.completeWalkBreakEarly()
-                        }
-                    )
+                    showOrUpdateWalkBreakDialog(eval, playHaptic = false)
                 } else {
                     handleMobilityEvaluation(eval, System.currentTimeMillis())
                     return@launch
                 }
             }
         }
+    }
+
+    private fun showOrUpdateWalkBreakDialog(
+        eval: MobilityEvaluation,
+        playHaptic: Boolean
+    ) {
+        val prefs = currentPreferences
+        val totalBreakSeconds = prefs.walkBreakMinutes.coerceAtLeast(1) * 60
+        overlayToastManager.showOrUpdateWalkBreakOverlay(
+            remainingSeconds = eval.walkBreakRemainingSeconds,
+            totalBreakSeconds = totalBreakSeconds,
+            stepsWalked = eval.walkBreakStepsWalked,
+            stepGoal = eval.walkBreakStepGoal,
+            allowSnooze = eval.allowSnoozeOnBreak,
+            dismissHoldSeconds = eval.dismissHoldSeconds,
+            hapticsEnabled = playHaptic && prefs.hapticsEnabled,
+            onSnooze = {
+                stopWalkBreakTicker()
+                mobilityTracker.snoozeWalkBreak(10)
+                MonitorStateHolder.updateMobilityOnly(
+                    mobilityTracker.evaluate(
+                        stepCount = null,
+                        movementDelta = null,
+                        isSleepOrAutoPaused = false,
+                        config = currentPreferences.toMobilityConfig()
+                    )
+                )
+            },
+            onEmergencyUnlock = {
+                stopWalkBreakTicker()
+                mobilityTracker.completeWalkBreakEarly()
+                MonitorStateHolder.updateMobilityOnly(
+                    mobilityTracker.evaluate(
+                        stepCount = null,
+                        movementDelta = null,
+                        isSleepOrAutoPaused = false,
+                        config = currentPreferences.toMobilityConfig()
+                    )
+                )
+            }
+        )
     }
 
     private fun stopWalkBreakTicker() {
@@ -492,6 +516,11 @@ class PostureMonitorService : Service() {
             activeStreakStartMillis = System.currentTimeMillis()
         }
         controller.onScreenUnlocked()
+        val activeBreak = mobilityTracker.resumeActiveBreakSnapshot(currentPreferences.toMobilityConfig())
+        if (activeBreak != null) {
+            MonitorStateHolder.updateMobilityOnly(activeBreak)
+            startWalkBreakTicker(activeBreak)
+        }
         startPollingLoop()
         updatePersistentNotification()
     }
