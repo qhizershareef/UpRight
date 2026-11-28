@@ -38,6 +38,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -79,6 +82,7 @@ fun DashboardScreen(
     onRequestOverlayPermission: () -> Unit,
     onRequestActivityPermission: () -> Unit,
     onPreviewNudge: () -> Unit,
+    onDismissHomeGuide: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -92,6 +96,10 @@ fun DashboardScreen(
             uiState = uiState,
             onOpenSettings = onOpenSettings
         )
+
+        AnimatedVisibility(visible = !uiState.hasSeenHomeGuide) {
+            HomeFeatureGuideCard(onDismiss = onDismissHomeGuide)
+        }
 
         MonitoringHeroCard(
             uiState = uiState,
@@ -948,5 +956,68 @@ private fun serviceCheckSummary(uiState: DashboardUiState): String {
         SampleClassification.IGNORED ->
             "Last check ($timeText): $pitchText • ignored (${ignoreReasonText(uiState.serviceLatestIgnoreReason)})"
         null -> "Waiting for first ${uiState.samplingIntervalSeconds}s background check..."
+    }
+}
+
+@Composable
+private fun HomeFeatureGuideCard(onDismiss: () -> Unit) {
+    val steps = remember {
+        listOf(
+            "Live Tilt & Mode" to "Your gauge shows live eye-level angle. Tap the Mode pill anytime to switch between Low, Medium, or High strictness.",
+            "Mobility & Daily Steps" to "Stationary duration counts toward movement breaks and resets automatically when Physical Activity detects 25+ steps.",
+            "Calibrate, Stats & Controls" to "Calibrate captures your personal angle, Stats exports CSV/JSON offline, and Quick Settings toggles monitoring cleanly."
+        )
+    }
+    var stepIndex by remember { mutableIntStateOf(0) }
+    val (title, description) = steps[stepIndex]
+
+    SubtleGlassCard(
+        accentBlendColor = MaterialTheme.colorScheme.primary,
+        borderHighlightColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.40f),
+        cornerRadius = 20.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SectionOverline(text = "Quick Guide • ${stepIndex + 1} / ${steps.size}")
+                TextButton(onClick = onDismiss) {
+                    Text("Skip")
+                }
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall
+            )
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                Button(
+                    onClick = {
+                        if (stepIndex < steps.lastIndex) {
+                            stepIndex += 1
+                        } else {
+                            onDismiss()
+                        }
+                    },
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(if (stepIndex < steps.lastIndex) "Next Tip" else "Got It")
+                }
+            }
+        }
     }
 }

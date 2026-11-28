@@ -217,11 +217,31 @@ class MainActivity : ComponentActivity() {
                     OnboardingScreen(
                         hasNotificationPermission = dashboardState.hasNotificationPermission,
                         hasOverlayPermission = dashboardState.hasOverlayPermission,
+                        hasActivityRecognitionPermission = dashboardState.hasActivityRecognitionPermission,
+                        initialWalkingEnabled = settingsState.walkingRemindersEnabled,
+                        initialPauseDuringCalls = settingsState.pauseDuringCalls,
+                        initialRespectDnd = settingsState.respectAndroidDnd,
                         onRequestNotificationPermission = {
                             requestNotificationPermission(startMonitoringAfterGrant = false)
                         },
                         onRequestOverlayPermission = { openOverlayPermissionSettings() },
-                        onCompleteOnboarding = {
+                        onRequestActivityPermission = { requestActivityRecognitionPermission() },
+                        onToggleWalkingEnabled = settingsViewModel::updateWalkingRemindersEnabled,
+                        onTogglePauseDuringCalls = settingsViewModel::updatePauseDuringCalls,
+                        onToggleRespectDnd = settingsViewModel::updateRespectAndroidDnd,
+                        onCompleteWithProfile = { age, lifestyle, gender, recommendedStrictness, stepGoal ->
+                            coroutineScope.launch(appContainer.dispatchers.io) {
+                                appContainer.preferencesRepository.saveLocalProfileAndApplyPreset(
+                                    ageBracket = age,
+                                    lifestyleType = lifestyle,
+                                    gender = gender,
+                                    recommendedStrictness = recommendedStrictness,
+                                    recommendedStepGoal = stepGoal
+                                )
+                                appContainer.preferencesRepository.setOnboardingCompleted(true)
+                            }
+                        },
+                        onSkipOnboarding = {
                             coroutineScope.launch(appContainer.dispatchers.io) {
                                 appContainer.preferencesRepository.setOnboardingCompleted(true)
                             }
@@ -341,6 +361,9 @@ class MainActivity : ComponentActivity() {
                                         deliveryMode = settingsState.nudgeDeliveryMode
                                     )
                                 },
+                                onDismissHomeGuide = {
+                                    dashboardViewModel.dismissHomeGuide()
+                                },
                                 modifier = Modifier.padding(innerPadding)
                             )
 
@@ -399,6 +422,8 @@ class MainActivity : ComponentActivity() {
                                 onUpdateEyeStrainRemindersEnabled = settingsViewModel::updateEyeStrainRemindersEnabled,
                                 onUpdateLowLightAlertEnabled = settingsViewModel::updateLowLightAlertEnabled,
                                 onUpdatePauseDuringCalls = settingsViewModel::updatePauseDuringCalls,
+                                onUpdateRespectAndroidDnd = settingsViewModel::updateRespectAndroidDnd,
+                                onUpdateWorkDaysSchedule = settingsViewModel::updateWorkDaysSchedule,
                                 onUpdateHapticsEnabled = settingsViewModel::updateHapticsEnabled,
                                 onUpdateNudgeDeliveryMode = settingsViewModel::updateNudgeDeliveryMode,
                                 onUpdateAutoPauseSchedule = settingsViewModel::updateAutoPauseSchedule,

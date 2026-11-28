@@ -83,6 +83,8 @@ fun SettingsScreen(
     onUpdateEyeStrainRemindersEnabled: (Boolean) -> Unit,
     onUpdateLowLightAlertEnabled: (Boolean) -> Unit,
     onUpdatePauseDuringCalls: (Boolean) -> Unit,
+    onUpdateRespectAndroidDnd: (Boolean) -> Unit,
+    onUpdateWorkDaysSchedule: (Boolean, Int, Int) -> Unit,
     onUpdateHapticsEnabled: (Boolean) -> Unit,
     onUpdateNudgeDeliveryMode: (NudgeDeliveryMode) -> Unit,
     onUpdateAutoPauseSchedule: (Int?, Int?) -> Unit,
@@ -95,6 +97,8 @@ fun SettingsScreen(
     var advancedExpanded by rememberSaveable { mutableStateOf(false) }
     var editingStartTime by remember { mutableStateOf(false) }
     var editingEndTime by remember { mutableStateOf(false) }
+    var editingWorkStart by remember { mutableStateOf(false) }
+    var editingWorkEnd by remember { mutableStateOf(false) }
 
     val autoPauseEnabled =
         preferences.autoPauseStartMinute != null && preferences.autoPauseEndMinute != null
@@ -252,6 +256,82 @@ fun SettingsScreen(
                         checked = preferences.pauseDuringCalls,
                         onCheckedChange = onUpdatePauseDuringCalls
                     )
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Respect Android Do Not Disturb",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "Auto-pause nudges & breaks while DND is active",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = preferences.respectAndroidDnd,
+                        onCheckedChange = onUpdateRespectAndroidDnd
+                    )
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Workdays Only (Mon–Fri)",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "Limit monitoring to your work hours & pause weekends",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = preferences.workDaysOnlyEnabled,
+                        onCheckedChange = { enabled ->
+                            onUpdateWorkDaysSchedule(
+                                enabled,
+                                preferences.workStartMinute,
+                                preferences.workEndMinute
+                            )
+                        }
+                    )
+                }
+
+                if (preferences.workDaysOnlyEnabled) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { editingWorkStart = true },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Start: ${TimeFormatters.formatMinuteOfDay(preferences.workStartMinute)}")
+                        }
+                        OutlinedButton(
+                            onClick = { editingWorkEnd = true },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("End: ${TimeFormatters.formatMinuteOfDay(preferences.workEndMinute)}")
+                        }
+                    }
                 }
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -659,6 +739,30 @@ fun SettingsScreen(
             onConfirm = { newMinute ->
                 editingEndTime = false
                 onUpdateAutoPauseSchedule(effectiveStart, newMinute)
+            }
+        )
+    }
+
+    if (editingWorkStart) {
+        TimePickerDialog(
+            title = "Workday Start",
+            initialMinuteOfDay = preferences.workStartMinute,
+            onDismiss = { editingWorkStart = false },
+            onConfirm = { newMinute ->
+                editingWorkStart = false
+                onUpdateWorkDaysSchedule(true, newMinute, preferences.workEndMinute)
+            }
+        )
+    }
+
+    if (editingWorkEnd) {
+        TimePickerDialog(
+            title = "Workday End",
+            initialMinuteOfDay = preferences.workEndMinute,
+            onDismiss = { editingWorkEnd = false },
+            onConfirm = { newMinute ->
+                editingWorkEnd = false
+                onUpdateWorkDaysSchedule(true, preferences.workStartMinute, newMinute)
             }
         )
     }

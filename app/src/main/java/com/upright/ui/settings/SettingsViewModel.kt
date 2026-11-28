@@ -117,6 +117,18 @@ class SettingsViewModel(
         }
     }
 
+    fun updateRespectAndroidDnd(enabled: Boolean) {
+        viewModelScope.launch(dispatchers.io) {
+            preferencesRepository.setRespectAndroidDnd(enabled)
+        }
+    }
+
+    fun updateWorkDaysSchedule(enabled: Boolean, startMinute: Int, endMinute: Int) {
+        viewModelScope.launch(dispatchers.io) {
+            preferencesRepository.setWorkDaysSchedule(enabled, startMinute, endMinute)
+        }
+    }
+
     fun updateHapticsEnabled(enabled: Boolean) {
         viewModelScope.launch(dispatchers.io) {
             preferencesRepository.setHapticsEnabled(enabled)

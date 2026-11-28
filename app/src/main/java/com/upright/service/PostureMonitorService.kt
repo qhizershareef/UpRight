@@ -32,6 +32,7 @@ import com.upright.domain.PatternAnalyzer
 import com.upright.domain.PostureEvaluator
 import com.upright.domain.PostureEventTypes
 import com.upright.domain.WellnessMicroHabitTracker
+import com.upright.domain.WorkScheduleEvaluator
 import com.upright.ui.common.TimeFormatters
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -135,6 +136,7 @@ class PostureMonitorService : Service() {
             },
             isCallActiveProvider = { isAudioCallActive() },
             pauseDuringCallsProvider = { currentPreferences.pauseDuringCalls },
+            isDndOrOutsideWorkScheduleProvider = { isDndOrOutsideWorkSchedule() },
             isDeviceUnlockedProvider = { isDeviceUnlocked() },
             currentHourOfDayProvider = {
                 Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
@@ -393,7 +395,9 @@ class PostureMonitorService : Service() {
         mobilityEval: MobilityEvaluation,
         timestamp: Long
     ) {
-        if (currentPreferences.pauseDuringCalls && isAudioCallActive()) {
+        if ((currentPreferences.pauseDuringCalls && isAudioCallActive()) ||
+            isDndOrOutsideWorkSchedule()
+        ) {
             stopWalkBreakTicker()
             overlayToastManager.dismissWalkBreakOverlay()
             return
@@ -564,6 +568,41 @@ class PostureMonitorService : Service() {
             AudioManager.MODE_RINGTONE -> true
             else -> false
         }
+    }
+
+    private fun isDndOrOutsideWorkSchedule(): Boolean {
+        val prefs = currentPreferences
+        if (prefs.respectAndroidDnd) {
+            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            val filter = manager?.currentInterruptionFilter ?: NotificationManager.INTERRUPTION_FILTER_ALL
+            val dndActive = filter == NotificationManager.INTERRUPTION_FILTER_PRIORITY ||
+                filter == NotificationManager.INTERRUPTION_FILTER_NONE ||
+                filter == NotificationManager.INTERRUPTION_FILTER_ALARMS
+            if (dndActive) return true
+        }
+        if (prefs.workDaysOnlyEnabled) {
+            val cal = Calendar.getInstance()
+            val calDay = cal.get(Calendar.DAY_OF_WEEK)
+            val isoDay = when (calDay) {
+                Calendar.MONDAY -> 1
+                Calendar.TUESDAY -> 2
+                Calendar.WEDNESDAY -> 3
+                Calendar.THURSDAY -> 4
+                Calendar.FRIDAY -> 5
+                Calendar.SATURDAY -> 6
+                else -> 7
+            }
+            val minuteOfDay = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+            val withinWork = WorkScheduleEvaluator.isWithinActiveWorkSchedule(
+                enabled = true,
+                isoDayOfWeek = isoDay,
+                minuteOfDay = minuteOfDay,
+                startMinute = prefs.workStartMinute,
+                endMinute = prefs.workEndMinute
+            )
+            if (!withinWork) return true
+        }
+        return false
     }
 
     private fun isInteractive(): Boolean {

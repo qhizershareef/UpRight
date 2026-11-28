@@ -4,6 +4,13 @@ All notable changes to **UpRight** will be documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-11-27
+
+### Added
+- **Guided Onboarding & Local Personalization:** Redesigned minimal card-based onboarding with optional Age Group, Daily Routine, and Gender selectors processed strictly on-device (`ProfileRecommendationEngine`) to suggest balanced strictness and daily step targets—plus inline Notifications, Overlay, Physical Activity, and starter toggles.
+- **One-Time Interactive Home Guide:** Clean 3-tip walkthrough card on first visit explaining Live Tilt Gauge, Mobility & Daily Steps, and navigation tabs.
+- **Android Do Not Disturb & Workdays Auto-Pause:** Automatically respects Android Do Not Disturb (`NotificationManager`) and adds an optional Mon–Fri work-hours monitoring schedule in Settings.
+
 ## [1.2.0] - 2026-11-27
 
 ### Added

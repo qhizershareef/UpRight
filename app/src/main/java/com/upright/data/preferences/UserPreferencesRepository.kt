@@ -9,7 +9,10 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.upright.domain.AgeBracket
+import com.upright.domain.LifestyleType
 import com.upright.domain.MobilityConfig
+import com.upright.domain.OptionalGender
 import com.upright.domain.PostureConfig
 import com.upright.domain.StrictnessLevel
 import com.upright.domain.StrictnessProfiles
@@ -40,6 +43,11 @@ enum class NudgeDeliveryMode(val label: String, val description: String) {
 data class UserPreferences(
     val isMonitoringEnabled: Boolean = false,
     val hasCompletedOnboarding: Boolean = false,
+    val hasSeenHomeGuide: Boolean = false,
+    val ageBracket: AgeBracket? = null,
+    val lifestyleType: LifestyleType? = null,
+    val optionalGender: OptionalGender = OptionalGender.UNSPECIFIED,
+    val dailyStepGoal: Int = 6_000,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val strictnessLevel: StrictnessLevel = StrictnessLevel.MEDIUM,
     val neutralPitchThreshold: Float = 40.0f,
@@ -56,6 +64,10 @@ data class UserPreferences(
     val eyeStrainRemindersEnabled: Boolean = true,
     val lowLightAlertEnabled: Boolean = true,
     val pauseDuringCalls: Boolean = true,
+    val respectAndroidDnd: Boolean = true,
+    val workDaysOnlyEnabled: Boolean = false,
+    val workStartMinute: Int = 9 * 60,
+    val workEndMinute: Int = 18 * 60,
     val hapticsEnabled: Boolean = true,
     val nudgeDeliveryMode: NudgeDeliveryMode = NudgeDeliveryMode.AUTO_OVERLAY,
     val autoPauseStartMinute: Int? = null,
@@ -109,9 +121,24 @@ class UserPreferencesRepository(
         val themeMode = ThemeMode.entries.firstOrNull { it.name == rawTheme }
             ?: ThemeMode.SYSTEM
 
+        val ageBracket = prefs[Keys.AGE_BRACKET]?.let { raw ->
+            AgeBracket.entries.firstOrNull { it.name == raw }
+        }
+        val lifestyleType = prefs[Keys.LIFESTYLE_TYPE]?.let { raw ->
+            LifestyleType.entries.firstOrNull { it.name == raw }
+        }
+        val gender = prefs[Keys.OPTIONAL_GENDER]?.let { raw ->
+            OptionalGender.entries.firstOrNull { it.name == raw }
+        } ?: OptionalGender.UNSPECIFIED
+
         UserPreferences(
             isMonitoringEnabled = prefs[Keys.IS_MONITORING_ENABLED] ?: false,
             hasCompletedOnboarding = prefs[Keys.HAS_COMPLETED_ONBOARDING] ?: false,
+            hasSeenHomeGuide = prefs[Keys.HAS_SEEN_HOME_GUIDE] ?: false,
+            ageBracket = ageBracket,
+            lifestyleType = lifestyleType,
+            optionalGender = gender,
+            dailyStepGoal = (prefs[Keys.DAILY_STEP_GOAL] ?: 6_000).coerceIn(2_000, 20_000),
             themeMode = themeMode,
             strictnessLevel = strictness,
             neutralPitchThreshold = (prefs[Keys.NEUTRAL_PITCH_THRESHOLD] ?: defaults.neutralPitchDegrees)
@@ -137,6 +164,10 @@ class UserPreferencesRepository(
             eyeStrainRemindersEnabled = prefs[Keys.EYE_STRAIN_REMINDERS_ENABLED] ?: true,
             lowLightAlertEnabled = prefs[Keys.LOW_LIGHT_ALERT_ENABLED] ?: true,
             pauseDuringCalls = prefs[Keys.PAUSE_DURING_CALLS] ?: true,
+            respectAndroidDnd = prefs[Keys.RESPECT_ANDROID_DND] ?: true,
+            workDaysOnlyEnabled = prefs[Keys.WORK_DAYS_ONLY_ENABLED] ?: false,
+            workStartMinute = prefs[Keys.WORK_START_MINUTE] ?: (9 * 60),
+            workEndMinute = prefs[Keys.WORK_END_MINUTE] ?: (18 * 60),
             hapticsEnabled = prefs[Keys.HAPTICS_ENABLED] ?: true,
             nudgeDeliveryMode = deliveryMode,
             autoPauseStartMinute = prefs[Keys.AUTO_PAUSE_START_MINUTE],
@@ -150,7 +181,44 @@ class UserPreferencesRepository(
     }
 
     suspend fun setOnboardingCompleted(completed: Boolean) {
-        dataStore.edit { it[Keys.HAS_COMPLETED_ONBOARDING] = completed }
+        dataStore.edit { prefs ->
+            prefs[Keys.HAS_COMPLETED_ONBOARDING] = completed
+            if (!completed) {
+                prefs[Keys.HAS_SEEN_HOME_GUIDE] = false
+            }
+        }
+    }
+
+    suspend fun setHasSeenHomeGuide(seen: Boolean) {
+        dataStore.edit { it[Keys.HAS_SEEN_HOME_GUIDE] = seen }
+    }
+
+    suspend fun saveLocalProfileAndApplyPreset(
+        ageBracket: AgeBracket?,
+        lifestyleType: LifestyleType?,
+        gender: OptionalGender,
+        recommendedStrictness: StrictnessLevel,
+        recommendedStepGoal: Int
+    ) {
+        val preset = StrictnessProfiles.presetFor(recommendedStrictness)
+        dataStore.edit { prefs ->
+            if (ageBracket != null) prefs[Keys.AGE_BRACKET] = ageBracket.name else prefs.remove(Keys.AGE_BRACKET)
+            if (lifestyleType != null) prefs[Keys.LIFESTYLE_TYPE] = lifestyleType.name else prefs.remove(Keys.LIFESTYLE_TYPE)
+            prefs[Keys.OPTIONAL_GENDER] = gender.name
+            prefs[Keys.DAILY_STEP_GOAL] = recommendedStepGoal.coerceIn(2_000, 20_000)
+
+            prefs[Keys.STRICTNESS_LEVEL] = recommendedStrictness.name
+            prefs[Keys.NEUTRAL_PITCH_THRESHOLD] = preset.neutralPitchDegrees
+            prefs[Keys.SAMPLING_INTERVAL_SECONDS] = preset.samplingIntervalSeconds
+            prefs[Keys.NUDGE_TRIGGER_SECONDS] = preset.nudgeTriggerSeconds
+            prefs[Keys.ALERT_RATIO_THRESHOLD] = preset.alertRatioThreshold
+            prefs[Keys.COOLDOWN_MINUTES] = preset.cooldownMinutes
+            prefs[Keys.SEDENTARY_LIMIT_MINUTES] = preset.sedentaryLimitMinutes
+            prefs[Keys.WALK_BREAK_MINUTES] = preset.walkBreakMinutes
+            prefs[Keys.WALK_BREAK_STEP_GOAL] = preset.walkBreakStepGoal
+            prefs[Keys.ENFORCE_WALK_LOCK_OVERLAY] = preset.enforceLockOverlay
+            prefs[Keys.WALK_DISMISS_HOLD_SECONDS] = preset.walkDismissHoldSeconds
+        }
     }
 
     suspend fun setThemeMode(mode: ThemeMode) {
@@ -226,6 +294,18 @@ class UserPreferencesRepository(
         dataStore.edit { it[Keys.PAUSE_DURING_CALLS] = enabled }
     }
 
+    suspend fun setRespectAndroidDnd(enabled: Boolean) {
+        dataStore.edit { it[Keys.RESPECT_ANDROID_DND] = enabled }
+    }
+
+    suspend fun setWorkDaysSchedule(enabled: Boolean, startMinute: Int, endMinute: Int) {
+        dataStore.edit { prefs ->
+            prefs[Keys.WORK_DAYS_ONLY_ENABLED] = enabled
+            prefs[Keys.WORK_START_MINUTE] = startMinute.coerceIn(0, 1439)
+            prefs[Keys.WORK_END_MINUTE] = endMinute.coerceIn(0, 1439)
+        }
+    }
+
     suspend fun setHapticsEnabled(enabled: Boolean) {
         dataStore.edit { it[Keys.HAPTICS_ENABLED] = enabled }
     }
@@ -263,6 +343,11 @@ class UserPreferencesRepository(
     private object Keys {
         val IS_MONITORING_ENABLED = booleanPreferencesKey("is_monitoring_enabled")
         val HAS_COMPLETED_ONBOARDING = booleanPreferencesKey("has_completed_onboarding")
+        val HAS_SEEN_HOME_GUIDE = booleanPreferencesKey("has_seen_home_guide")
+        val AGE_BRACKET = stringPreferencesKey("age_bracket")
+        val LIFESTYLE_TYPE = stringPreferencesKey("lifestyle_type")
+        val OPTIONAL_GENDER = stringPreferencesKey("optional_gender")
+        val DAILY_STEP_GOAL = intPreferencesKey("daily_step_goal")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val STRICTNESS_LEVEL = stringPreferencesKey("strictness_level")
         val NEUTRAL_PITCH_THRESHOLD = floatPreferencesKey("neutral_pitch_threshold")
@@ -279,6 +364,10 @@ class UserPreferencesRepository(
         val EYE_STRAIN_REMINDERS_ENABLED = booleanPreferencesKey("eye_strain_reminders_enabled")
         val LOW_LIGHT_ALERT_ENABLED = booleanPreferencesKey("low_light_alert_enabled")
         val PAUSE_DURING_CALLS = booleanPreferencesKey("pause_during_calls")
+        val RESPECT_ANDROID_DND = booleanPreferencesKey("respect_android_dnd")
+        val WORK_DAYS_ONLY_ENABLED = booleanPreferencesKey("work_days_only_enabled")
+        val WORK_START_MINUTE = intPreferencesKey("work_start_minute")
+        val WORK_END_MINUTE = intPreferencesKey("work_end_minute")
         val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
         val NUDGE_DELIVERY_MODE = stringPreferencesKey("nudge_delivery_mode")
         val AUTO_PAUSE_START_MINUTE = intPreferencesKey("auto_pause_start_minute")

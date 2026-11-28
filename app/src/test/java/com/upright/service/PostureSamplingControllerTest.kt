@@ -399,4 +399,28 @@ class PostureSamplingControllerTest {
         assertTrue(controller.stepOnce())
         assertEquals(2, sampler.callCount)
     }
+
+    @Test
+    fun `dnd or outside work schedule suppresses polling and pauses wellness`() = runTest {
+        var quietActive = true
+        val sampler = FakeSensorSampler(gravitySample(4.9f, 8.5f))
+        val states = mutableListOf<EvaluatorState>()
+
+        val controller = PostureSamplingController(
+            evaluator = PostureEvaluator(timeProvider = { 1_000L }),
+            sensorSampler = sampler,
+            isDndOrOutsideWorkScheduleProvider = { quietActive },
+            onSampleEvaluated = { _, _, _, _ -> },
+            onStateChanged = { s, _ -> states += s },
+            onAlertTriggered = { _, _ -> }
+        )
+
+        assertFalse(controller.stepOnce())
+        assertEquals(0, sampler.callCount)
+        assertEquals(EvaluatorState.MANUAL_PAUSED, states.last())
+
+        quietActive = false
+        assertTrue(controller.stepOnce())
+        assertEquals(1, sampler.callCount)
+    }
 }

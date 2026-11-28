@@ -83,6 +83,7 @@ data class DashboardUiState(
     val hasNotificationPermission: Boolean = true,
     val hasOverlayPermission: Boolean = false,
     val hasActivityRecognitionPermission: Boolean = true,
+    val hasSeenHomeGuide: Boolean = true,
     val isLivePreviewActive: Boolean = false
 )
 
@@ -211,6 +212,7 @@ class DashboardViewModel(
             hasNotificationPermission = local.hasNotificationPermission,
             hasOverlayPermission = local.hasOverlayPermission,
             hasActivityRecognitionPermission = local.hasActivityRecognitionPermission,
+            hasSeenHomeGuide = prefs.hasSeenHomeGuide,
             isLivePreviewActive = local.isLivePreviewActive
         )
     }.stateIn(
@@ -251,6 +253,12 @@ class DashboardViewModel(
     fun dismissAutoPauseSuggestion(suggestion: AutoPauseSuggestion) {
         viewModelScope.launch(dispatchers.io) {
             preferencesRepository?.setDismissedSuggestionMinute(suggestion.suggestedStartMinute)
+        }
+    }
+
+    fun dismissHomeGuide() {
+        viewModelScope.launch(dispatchers.io) {
+            preferencesRepository?.setHasSeenHomeGuide(true)
         }
     }
 
